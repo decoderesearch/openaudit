@@ -383,22 +383,24 @@ async function triage() {
     (i) => all || !i.triage,
   );
   console.log(`# Research watch triage${apply ? '' : ' (dry run)'}: ${items.length} items`);
+  const slugOf = await orgSlugs();
   for (const i of items) {
+    const org = i.org ? (slugOf.get(i.org.toLowerCase()) ?? i.org) : null;
     let page: string;
     try {
       page = i.url ? (textOf(await get(i.url), i.url) ?? '(No text: a PDF, and no pdftotext.)') : '(No URL.)';
     } catch (e) {
       page = `(The page did not load: ${errorText(e)}.)`;
     }
-    const known = i.org
+    const known = org
       ? await prisma.orgIncident.findMany({
-          where: { organization: { slug: i.org } },
+          where: { organization: { slug: org } },
           select: { slug: true, title: true, date: true },
           orderBy: { date: 'asc' },
         })
       : [];
     const text = [
-      `Organization: ${i.org ?? 'unknown'}`,
+      `Organization: ${org ?? 'unknown'}`,
       `Title: ${i.title}`,
       `URL: ${i.url ?? i.key}`,
       i.note && `Note: ${i.note}`,
@@ -409,7 +411,7 @@ async function triage() {
       .join('\n\n');
     let t: Triage & { model: string; at: string };
     try {
-      t = { ...(await sortText(i.org ?? undefined, system, text, true)), at: new Date().toISOString() };
+      t = { ...(await sortText(org ?? undefined, system, text, true)), at: new Date().toISOString() };
     } catch (e) {
       console.log(`\n- [${i.org ?? '?'}] ${i.title}\n  error: ${errorText(e)}`);
       continue;
@@ -528,10 +530,13 @@ async function add() {
     console.log(`The list has it already: ${same.id} (${same.status}).`);
     return;
   }
+  const given = opt('org');
+  const org = given === undefined || given === 'unknown' ? given : (await orgSlugs()).get(given.toLowerCase());
+  if (given !== undefined && !org) throw new Error(`No organization with the slug or slug alias ${given}`);
   console.log(`${apply ? 'Added' : 'Would add'}: [${kind}] ${title} (${key})`);
   if (apply)
     await prisma.watchItem.create({
-      data: { kind, key, title, url, org: opt('org'), note: opt('note'), source: 'agent' },
+      data: { kind, key, title, url, org, note: opt('note'), source: 'agent' },
     });
 }
 
@@ -596,6 +601,8 @@ type SeedFile = { path: string; label: string; text: string };
 type Targets = {
   /** Each organization's slug and slug aliases, by its slug. */
   names: Map<string, string[]>;
+  /** Each organization's slug, by its slug or a slug alias. */
+  slugOf: Map<string, string>;
   /** Each organization's research file, by the organization's slug. */
   orgFiles: Map<string, SeedFile>;
   /** Each commitment file, by the commitment's slug. */
@@ -638,11 +645,16 @@ async function targets(): Promise<Targets> {
     if (org) orgModels.set(org.slug, [...(orgModels.get(org.slug) ?? []), m.id]);
   }
   const models = new Set([...seed.models.map((m) => m.id), ...dbModels.map((m) => m.name)]);
-  return { names, orgFiles, commitmentFiles, models, orgModels };
+  const slugOf = new Map([...names].flatMap(([slug, all]) => all.map((s): [string, string] => [s, slug])));
+  return { names, slugOf, orgFiles, commitmentFiles, models, orgModels };
 }
+
+/** The organization's slug for a slug or a slug alias (an item can have an alias, like `xai`). */
+const orgSlug = (t: Targets, org: string) => t.slugOf.get(org.toLowerCase()) ?? org;
 
 /** The change's seed file with the change in it, and the problems of the new file. */
 function tryChange(c: Change, t: Targets, checked: Checked): { file?: SeedFile; text?: string; problems: string[] } {
+  c = { ...c, org: orgSlug(t, c.org) };
   const file = c.type === 'commitment' ? t.commitmentFiles.get(c.commitment!) : t.orgFiles.get(c.org);
   if (!file)
     return {
@@ -842,8 +854,9 @@ async function draft() {
     }
     let d: Draft;
     try {
-      const p = i.kind === 'incident' ? await incidentPrompt(i, t) : await commitmentPrompt(i, t);
-      d = await writeDraft(i.org, p.system, p.text, p.page, t);
+      const item = { ...i, org: orgSlug(t, i.org) };
+      const p = item.kind === 'incident' ? await incidentPrompt(item, t) : await commitmentPrompt(item, t);
+      d = await writeDraft(item.org, p.system, p.text, p.page, t);
     } catch (e) {
       console.log(`  error: ${errorText(e)}`);
       continue;
@@ -877,7 +890,8 @@ async function edit() {
   if (!item.org) throw new Error('The item has no organization');
   const raw = JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8')) as unknown;
   const draft: Draft = old ?? { changes: [], at: new Date().toISOString() };
-  const c = checked(parseChange(raw, item.org), await targets(), await checkOf(draft));
+  const t = await targets();
+  const c = checked(parseChange(raw, orgSlug(t, item.org)), t, await checkOf(draft));
   const changes = n === undefined ? [...draft.changes, c] : draft.changes.map((x, k) => (k === n ? c : x));
   console.log(`${apply ? 'Saved' : 'Would save'} change ${n ?? changes.length - 1} of ${item.title}:`);
   console.log(changeLine(c, n ?? changes.length - 1));
