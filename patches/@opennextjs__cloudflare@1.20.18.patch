@@ -1,0 +1,65 @@
+diff --git a/dist/cli/build/bundle-server.js b/dist/cli/build/bundle-server.js
+index e9a8434f8ff27f8cc22535ba6ae07bb19329f6ab..3d574c279e7f8b6a81ca0085df11490ad0edb8cd 100644
+--- a/dist/cli/build/bundle-server.js
++++ b/dist/cli/build/bundle-server.js
+@@ -114,6 +114,7 @@ export async function bundleServer(buildOpts, projectOpts) {
+     const packagePath = getPackagePath(buildOpts);
+     const openNextServer = path.join(outputPath, packagePath, `index.mjs`);
+     const openNextServerBundle = path.join(outputPath, packagePath, `handler.mjs`);
++    copyServerSourceMaps(path.join(buildOpts.appBuildOutputPath, ".next/server"), path.join(dotNextPath, "server"));
+     const updater = new ContentUpdater(buildOpts);
+     const useWorkerdCondition = getOpenNextConfig(buildOpts).cloudflare?.useWorkerdCondition !== false;
+     const result = await build({
+@@ -127,6 +128,7 @@ export async function bundleServer(buildOpts, projectOpts) {
+         minifyIdentifiers: false,
+         minifySyntax: projectOpts.minify && !debug,
+         legalComments: "none",
++        sourcemap: true,
+         metafile: true,
+         // Next traces files using the default conditions from `nft` (`node`, `require`, `import` and `default`)
+         //
+@@ -190,6 +192,7 @@ export async function bundleServer(buildOpts, projectOpts) {
+     });
+     fs.writeFileSync(openNextServerBundle + ".meta.json", JSON.stringify(result.metafile, null, 2));
+     await updateWorkerBundledCode(openNextServerBundle);
++    dropDependencySources(openNextServerBundle + ".map");
+     const isMonorepo = monorepoRoot !== appPath;
+     if (isMonorepo) {
+         fs.writeFileSync(path.join(outputPath, "handler.mjs"), `export { handler } from "./${normalizePath(packagePath)}/handler.mjs";`);
+@@ -208,9 +211,34 @@ export async function bundleServer(buildOpts, projectOpts) {
+  * bundled code and is left alone.
+  */
+ export function patchRequireHelper(code) {
++    // Pad with spaces to keep each column, so that the source map stays correct.
++    const pad = (match) => match.replace(/__require\d?/, (name) => " ".repeat(name.length - 7) + "require");
+     return code
+-        .replace(/(?<![.#$\w])__require\d?\(/g, "require(")
+-        .replace(/(?<![.#$\w])__require\d?\./g, "require.");
++        .replace(/(?<![.#$\w])__require\d?\(/g, pad)
++        .replace(/(?<![.#$\w])__require\d?\./g, pad);
++}
++/**
++ * Copies the source map of each traced server file, so that esbuild can chain it into the bundle map.
++ * The trace includes only the `.js` files. With no maps, the bundle map has no app sources: fail.
++ */
++function copyServerSourceMaps(fromDir, toDir) {
++    let count = 0;
++    for (const map of globSync("**/*.js.map", { cwd: fromDir, windowsPathsNoEscape: true })) {
++        const to = path.join(toDir, map);
++        if (!fs.existsSync(to.slice(0, -".map".length))) continue;
++        if (!fs.existsSync(to)) fs.copyFileSync(path.join(fromDir, map), to);
++        count++;
++    }
++    if (count === 0) throw new Error(`No server source maps in ${fromDir}`);
++}
++/**
++ * Removes the source text of `node_modules` files from the map. Their lines still map.
++ * Cloudflare refuses a Worker source map larger than 60 MiB.
++ */
++function dropDependencySources(mapFile) {
++    const map = JSON.parse(fs.readFileSync(mapFile, "utf8"));
++    map.sourcesContent = map.sources.map((source, i) => (source.includes("node_modules/") ? null : (map.sourcesContent?.[i] ?? null)));
++    fs.writeFileSync(mapFile, JSON.stringify(map));
+ }
+ /**
+  * This function apply updates to the bundled code.
