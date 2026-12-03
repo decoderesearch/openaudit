@@ -23,6 +23,12 @@ describe('ids', () => {
     }
   });
 
+  it('parses anything that is not a string as no id', () => {
+    for (const value of [undefined, null, 42, {}, ['x'], { length: URL_ID_LENGTH }]) {
+      expect(parseId(value)).toBeNull();
+    }
+  });
+
   it('keeps sort order in the URL form', () => {
     const ids = Array.from({ length: 50 }, newId);
     const urls = ids.map(toUrlId);

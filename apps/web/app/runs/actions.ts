@@ -302,7 +302,8 @@ async function attemptPage(id: string, show: string, metric: string | undefined,
       )?.pick
     : undefined;
   const readable = { version: found.version, access: found.access, run: found.run };
-  return attemptsForRun(found.run.id, filter, page, readable, pick, q?.trim().slice(0, 200) || undefined);
+  const query = typeof q === 'string' ? q.trim().slice(0, 200) : '';
+  return attemptsForRun(found.run.id, filter, page, readable, pick, query || undefined);
 }
 
 /** A page of a run's attempts for the samples table. Empty: no such run. */

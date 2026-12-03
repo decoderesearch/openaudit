@@ -33,7 +33,7 @@ export function toUrlId(uuid: string): string {
 }
 
 export function fromUrlId(value: string): string | null {
-  if (value.length !== URL_ID_LENGTH) {
+  if (typeof value !== 'string' || value.length !== URL_ID_LENGTH) {
     return null;
   }
   let n = 0n;
@@ -51,8 +51,12 @@ export function fromUrlId(value: string): string | null {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-// A URL segment in either form, as the canonical lowercase UUID. Null if it is neither.
-export function parseId(segment: string): string | null {
+// A URL segment in either form, as the canonical lowercase UUID. Null if it is neither. Server
+// actions pass ids straight from the request, so anything that is not a string is null too.
+export function parseId(segment: unknown): string | null {
+  if (typeof segment !== 'string') {
+    return null;
+  }
   if (isUuid(segment)) {
     return segment.toLowerCase();
   }
