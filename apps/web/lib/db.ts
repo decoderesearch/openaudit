@@ -2,6 +2,7 @@ import { PrismaClient } from '#prisma';
 import { IS_WORKERS } from '@/lib/platform';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { retryReadOnDrop } from './db-retry';
 
 // On Node: one client per process, kept on `globalThis` so dev reloads reuse the pool.
 // On Cloudflare Workers: one client per request (a Worker cannot reuse a socket across
@@ -11,12 +12,17 @@ function makeClient(connectionString: string | undefined): PrismaClient {
   if (!connectionString) {
     throw new Error('DATABASE_URL is not set');
   }
-  return new PrismaClient({
+  const client = new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
     // Some kB on each attempt; only the attempt page reads them.
     omit: { evalAttempt: { settings: true } },
   });
+  // A read is tried again once if the connection drops (lib/db-retry.ts). The extension adds no
+  // methods, so the client keeps the PrismaClient type.
+  return client.$extends({
+    query: { $allOperations: ({ operation, args, query }) => retryReadOnDrop(operation, args, () => query(args)) },
+  }) as unknown as PrismaClient;
 }
 
 const perRequest = new WeakMap<object, PrismaClient>();
