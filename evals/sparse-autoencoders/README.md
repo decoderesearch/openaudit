@@ -214,7 +214,7 @@ The harness checks the SAE before the run: the shapes, the decoder norms and tha
 
 ### Self-test
 
-- **SynthSAEBench**: on the published BatchTopK and standard SAEs, MCC and uniqueness are the same as the published values. These metrics read only the decoder. The other metrics can be a little different, because the eval samples are not the same: for example, BatchTopK L0 15 seed 0 has F1 0.7440 in the harness and 0.7438 published. Dead latents move the most (39 and 31). The published SAEs' repo name says v1, but they trained on the v2 model.
+- **SynthSAEBench**: on the published BatchTopK and standard SAEs, MCC and uniqueness are the same as the published values. These metrics read only the decoder. The other metrics can be a little different, because the eval samples are not the same: for example, BatchTopK L0 15 seed 0 has F1 0.7440 in the harness and 0.7438 published. Dead latents move the most (39 and 31).
 - **SAEBench**: on the published Pythia 4k TopK SAE (trainer 2), the full run takes 10 minutes on one RTX 5090. Results against the published values:
 
 | Eval           | Metric                           | Harness | Published   |

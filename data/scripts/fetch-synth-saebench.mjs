@@ -1,18 +1,19 @@
 // Reads the SynthSAEBench-16k SAEs (Hugging Face model repo
-// decoderesearch/synth-sae-bench-16k-v1-saes) and writes
+// decoderesearch/synth-sae-bench-16k-v2-saes) and writes
 // data/extracted/methods/synth-sae-bench-16k-v2.json: one line for each SAE (architecture, target
 // L0 and seed), with its settings and its SynthSAEBench metrics from `stats.json`. Raw files are
 // cached in data/cache/synth-saebench/<revision>/. Variants come from the aliases in
-// data/seed/methods/. The repo name says v1, but each SAE trained on the v2 model: its
-// `runner_config.json` has `scale_children_by_parent: true`, which the v1 upload does not have. The
-// artifact keys keep `synth-16k-v1`, so that their ids and pages stay the same.
+// data/seed/methods/. Each SAE must have trained on the v2 model: its `runner_config.json` has
+// `scale_children_by_parent: true`, which the v1 upload does not have. The repo was named
+// `synth-sae-bench-16k-v1-saes` until 2026-12. The artifact keys keep `synth-16k-v1`, so that their
+// ids and pages stay the same.
 //   node data/scripts/fetch-synth-saebench.mjs
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const REPO = "decoderesearch/synth-sae-bench-16k-v1-saes";
+const REPO = "decoderesearch/synth-sae-bench-16k-v2-saes";
 const SUBJECT = "decoderesearch/synth-sae-bench-16k-v2";
 const EVAL = "synth-sae-bench-16k";
 const OUT = join(

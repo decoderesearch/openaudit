@@ -6,8 +6,8 @@ import os
 from huggingface_hub import snapshot_download
 from sae_lens import SAE
 
-REPO = "decoderesearch/synth-sae-bench-16k-v1-saes"
-REVISION = "a39c0d9691dc4a3d1d11dfb1680fd981cdcca0d9"
+REPO = "decoderesearch/synth-sae-bench-16k-v2-saes"
+REVISION = "76be820506134704a5e188d29cfd3775f1fc1457"
 NAME = os.environ.get("SYNTH_SAE", "btk/l0-15/seed-0")
 
 
