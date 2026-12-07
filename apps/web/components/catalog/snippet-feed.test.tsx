@@ -92,9 +92,9 @@ describe('SnippetFeedRow', () => {
     expect(chats()).toHaveLength(entry.snippets.length);
   });
 
-  it('shows the date and org name, but not in an org list', () => {
+  it('shows the org name, but not in an org list, and never the audit date', () => {
     const { rerender } = render(<SnippetFeedRow entry={entry} />);
-    expect(screen.getByText('Oct 1')).toBeTruthy();
+    expect(screen.queryByText('Oct 1')).toBeNull();
     expect(screen.getByRole('link', { name: 'Org' })).toBeTruthy();
     rerender(<SnippetFeedRow entry={entry} inOrg />);
     expect(screen.queryByText('Oct 1')).toBeNull();

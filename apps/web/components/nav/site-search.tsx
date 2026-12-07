@@ -2,6 +2,7 @@
 
 import Link from '@/components/link';
 import { NAV_ITEM } from '@/components/nav/nav-menu';
+import { SHOW_ORGS } from '@/lib/env';
 import { SEARCH_MAX_CHARS, type SearchHit, type SearchResults } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { useWheelContain } from '@/lib/wheel-contain';
@@ -20,7 +21,7 @@ const GROUPS: { key: keyof SearchResults; label: string; weight: number }[] = [
   { key: 'models', label: 'Models', weight: 4 },
   { key: 'documents', label: 'Documents', weight: 5 },
   { key: 'evals', label: 'Evals', weight: 4 },
-  { key: 'organizations', label: 'Organizations', weight: 3 },
+  ...(SHOW_ORGS ? [{ key: 'organizations' as const, label: 'Organizations', weight: 3 }] : []),
 ];
 
 /** The navbar's "Search" button. A click puts the search box in its place, with the focus in it. A

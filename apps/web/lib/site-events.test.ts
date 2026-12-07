@@ -1,0 +1,130 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  evalEvents,
+  leaderChanges,
+  methodEvents,
+  modelAuditedEvent,
+  newEvalVersionEvent,
+  recordSiteEvents,
+  type MethodLeaders,
+} from './site-events';
+
+const AT = new Date('2026-12-08T12:00:00Z');
+
+const board = (rows: [string, string, string][]): MethodLeaders =>
+  new Map(
+    rows.map(([slug, label, score]) => [
+      slug,
+      { label: slug.toUpperCase(), metric: 'Score', leader: { label, href: `/methods/m/${label}`, score } },
+    ]),
+  );
+
+describe('leaderChanges', () => {
+  it('gives an event for each eval whose #1 changed, with the old and new #1', () => {
+    const before = board([
+      ['a', 'topk', '0.80'],
+      ['b', 'relu', '0.50'],
+    ]);
+    const after = board([
+      ['a', 'jumprelu', '0.85'],
+      ['b', 'relu', '0.55'],
+    ]);
+    const [e, ...rest] = leaderChanges(before, after, AT);
+    expect(rest).toEqual([]);
+    expect(e).toMatchObject({
+      key: 'leader:a:/methods/m/topk>/methods/m/jumprelu',
+      kind: 'new_leader',
+      evalSlug: 'a',
+      title: 'A',
+      occurredAt: AT,
+      data: {
+        metric: 'Score',
+        old: { label: 'topk', score: '0.80' },
+        new: { label: 'jumprelu', score: '0.85' },
+      },
+    });
+  });
+
+  it('leaves out an eval with no #1 before', () => {
+    expect(leaderChanges(board([]), board([['a', 'topk', '0.8']]), AT)).toEqual([]);
+  });
+});
+
+describe('evalEvents', () => {
+  const evals = [
+    { id: 'e1', slug: 'old-eval', displayName: 'Old Eval' },
+    { id: 'e2', slug: 'new-eval', displayName: 'New Eval', summary: 'Tests things.' },
+  ];
+  const v = (id: string, evalId: string, version: string, status = 'published', changes?: string) => ({
+    id,
+    evalId,
+    version,
+    status,
+    changes,
+  });
+  const old = [v('v1', 'e1', '1'), v('v3', 'e1', '3', 'draft')];
+
+  it('gives a new eval, but not its first version', () => {
+    const out = evalEvents([evals[1]], [v('v9', 'e2', '1')], old, evals, AT);
+    expect(out.map((e) => e.key)).toEqual(['eval:new-eval']);
+    expect(out[0]).toMatchObject({ kind: 'new_eval', summary: 'Tests things.' });
+  });
+
+  it('gives a published version of an eval that had one, and a draft that is published now', () => {
+    const out = evalEvents([], [v('v2', 'e1', '2', 'published', 'More samples.'), v('v3', 'e1', '3')], old, evals, AT);
+    expect(out.map((e) => e.key)).toEqual(['eval-version:old-eval@2', 'eval-version:old-eval@3']);
+    expect(out[0].data).toEqual({ changes: 'More samples.' });
+  });
+
+  it('gives nothing for a draft, or a version that was published before', () => {
+    expect(evalEvents([], [v('v4', 'e1', '4', 'draft'), v('v1', 'e1', '1')], old, evals, AT)).toEqual([]);
+  });
+});
+
+describe('methodEvents', () => {
+  const probes = { id: 'm1', slug: 'probes', displayName: 'Probes', tagline: 'Read activations.' };
+  const lenses = { id: 'm2', slug: 'lenses', displayName: 'Lenses' };
+  const variant = (methodId: string, slug: string) => ({ methodId, slug, displayName: slug.toUpperCase() });
+
+  it('gives a new method with its variants, and a new variant of an old method', () => {
+    const out = methodEvents(
+      [lenses],
+      [variant('m2', 'logit'), variant('m2', 'jpp'), variant('m1', 'dyl')],
+      [probes, lenses],
+      AT,
+    );
+    expect(out).toMatchObject([
+      {
+        key: 'method:lenses',
+        kind: 'new_method',
+        data: {
+          variants: [
+            { slug: 'logit', label: 'LOGIT' },
+            { slug: 'jpp', label: 'JPP' },
+          ],
+        },
+      },
+      { key: 'variant:probes/dyl', kind: 'new_variant', methodSlug: 'probes', variantSlug: 'dyl' },
+    ]);
+  });
+});
+
+describe('event keys', () => {
+  it('are the natural keys', () => {
+    expect(modelAuditedEvent({ source: 'hf', name: 'a/b', displayName: 'B' }, AT).key).toBe('model-audited:hf|a/b');
+    expect(newEvalVersionEvent({ slug: 'x', displayName: 'X' }, { version: '2' }, AT).key).toBe('eval-version:x@2');
+  });
+});
+
+describe('recordSiteEvents', () => {
+  it('skips events whose key is there already, and writes nothing for none', async () => {
+    const createMany = vi.fn().mockResolvedValue({ count: 1 });
+    const db = { siteEvent: { createMany } } as unknown as Parameters<typeof recordSiteEvents>[0];
+    expect(await recordSiteEvents(db, [])).toBe(0);
+    expect(createMany).not.toHaveBeenCalled();
+    expect(await recordSiteEvents(db, [modelAuditedEvent({ source: 'hf', name: 'a/b', displayName: 'B' }, AT)])).toBe(
+      1,
+    );
+    expect(createMany.mock.calls[0][0]).toMatchObject({ skipDuplicates: true, data: [{ data: {} }] });
+  });
+});

@@ -196,7 +196,7 @@ function rowsOf(evals: MenuEval[]): (EvalRow | SuiteRow)[] {
 export type HomeMethod = { label: string; href: string; summary: string };
 
 /** The home page's method evals, in a box that scrolls: in trees by what they compare, each eval
- * or suite as a card, in the order of the Safety Methods menu's evals (`byCompared`). A suite shows
+ * or suite as a card, in the order of the Methods menu's evals (`byCompared`). A suite shows
  * as one card. Then each method of `methods` with no tree of its own, as a head only. */
 export function HomeMethodEvals({
   evals,
@@ -216,17 +216,17 @@ export function HomeMethodEvals({
   const rest = methods.filter((m) => !heads.has(m.href));
   const section = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  useWheelFromSide('right', section, box);
+  useWheelFromSide('gaps', section, box);
   return (
     <section
       ref={section}
-      aria-label="Safety Methods"
+      aria-label="Methods"
       className={cn('flex flex-col overflow-hidden rounded-lg', HOME_BOX, className)}
     >
       <div className={cn('flex shrink-0 items-center justify-between gap-x-3', HOME_HEAD)}>
         <h2 className="flex shrink-0">
           <MenuPageLink href="/methods" count={count} className={HOME_BUTTON}>
-            Safety Methods
+            Methods
           </MenuPageLink>
         </h2>
         <HomeEvalsLink href="/methods" anchor="/methods#method-evaluations" count={evalCount} />

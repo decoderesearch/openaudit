@@ -7,7 +7,12 @@ export const NEXT_PUBLIC_URL = process.env.NEXT_PUBLIC_URL || 'http://localhost:
 export const NEXT_PUBLIC_NEURONPEDIA_URL = process.env.NEXT_PUBLIC_NEURONPEDIA_URL || 'https://www.neuronpedia.org';
 
 export const SITE_NAME = 'OpenAudit';
-export const SITE_TAGLINE = 'Independent Evaluations of AI Models, Safety Methods, and Organizations';
+// Organizations in the nav, the home page, search and the sitemap. Off: their pages still work by
+// URL and from model pages, but nothing points to them. Set true to show organizations again.
+export const SHOW_ORGS = false;
+export const SITE_TAGLINE = SHOW_ORGS
+  ? 'Independent Evaluations of AI Models, Safety Methods, and Organizations'
+  : 'Independent Evaluations of AI Models and Safety Methods';
 export const SUPPORT_EMAIL = 'support@openaudit.com';
 export const TWITTER_URL = 'https://twitter.com/OpenAuditCom';
 

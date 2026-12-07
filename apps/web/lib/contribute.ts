@@ -1,4 +1,4 @@
-import { NEXT_PUBLIC_URL, SITE_NAME, SUPPORT_EMAIL } from '@/lib/env';
+import { NEXT_PUBLIC_URL, SHOW_ORGS, SITE_NAME, SUPPORT_EMAIL } from '@/lib/env';
 import { DONATE_URL } from '@/lib/legal';
 import { HARNESSES, REPO_URL, submitPath } from '@/lib/submissions';
 
@@ -78,15 +78,20 @@ export const AGENT_PATHS = {
       example: 'SAEBench',
       about: 'For researchers who build safety benchmarks. It needs a ground truth, and runs on several methods.',
     },
-    {
-      id: 'incident',
-      branch: 'report',
-      label: 'Incident or Commitment',
-      level: 'Anyone',
-      anchor: 'commitments-incidents',
-      about:
-        'For anyone who saw an AI system cause harm, or who tracks what labs promise. No code. Do not give sensitive data to the agent.',
-    },
+    // Incidents and commitments are about organizations, which are hidden without SHOW_ORGS.
+    ...(SHOW_ORGS
+      ? [
+          {
+            id: 'incident',
+            branch: 'report',
+            label: 'Incident or Commitment',
+            level: 'Anyone',
+            anchor: 'commitments-incidents',
+            about:
+              'For anyone who saw an AI system cause harm, or who tracks what labs promise. No code. Do not give sensitive data to the agent.',
+          },
+        ]
+      : []),
     {
       id: 'errors',
       branch: 'report',
@@ -156,7 +161,7 @@ export const CONTRIBUTE_WAYS: ContributeWay[] = [
     title: "OpenAudit's AI Agent Prompt",
     text: `The agent reads our [guide for AI agents](${NEXT_PUBLIC_URL}${AGENT_GUIDE_PATH}). First it asks about your goal, your budget, your level and your field, so that it can explain at the right level. Then it finds the research that exists, on OpenAudit and outside, and helps you choose and refine an idea before it builds anything.
 
-    For incidents and commitments, the agent only asks questions and writes the text for the [Submit form](/submit).`,
+    For ${SHOW_ORGS ? 'incidents and commitments' : 'error reports and ideas'}, the agent only asks questions and writes the text for the [Submit form](/submit).`,
     action: 'paths',
   },
   {
@@ -198,7 +203,7 @@ export const CONTRIBUTE_WAYS: ContributeWay[] = [
   },
   {
     id: 'safety-methods',
-    title: 'Safety Methods',
+    title: 'Methods',
     text: '',
     items: [
       {
@@ -258,25 +263,29 @@ export const CONTRIBUTE_WAYS: ContributeWay[] = [
       },
     ],
   },
-  {
-    id: 'commitments-incidents',
-    title: 'Incidents and Commitments',
-    text: `**Do not give sensitive data to an AI agent,** for example private chats, health data, other people's personal data, confidential data from work, or a security flaw that is not fixed yet. Write that report in the form yourself. For a security flaw that is not fixed, tell the organization first.`,
-    items: [
-      {
-        id: 'submit-incidents',
-        title: 'Incidents',
-        text: 'Use this [submit form](/submit?type=incident) to report an incident, or use the prompt below for a guided flow.',
-        prompt: 'incident',
-      },
-      {
-        id: 'submit-commitments',
-        title: 'Commitments',
-        text: 'Use this [submit form](/submit?type=other) to send a safety commitment, or use the prompt below for a guided flow.',
-        prompt: 'commitment',
-      },
-    ],
-  },
+  ...(SHOW_ORGS
+    ? ([
+        {
+          id: 'commitments-incidents',
+          title: 'Incidents and Commitments',
+          text: `**Do not give sensitive data to an AI agent,** for example private chats, health data, other people's personal data, confidential data from work, or a security flaw that is not fixed yet. Write that report in the form yourself. For a security flaw that is not fixed, tell the organization first.`,
+          items: [
+            {
+              id: 'submit-incidents',
+              title: 'Incidents',
+              text: 'Use this [submit form](/submit?type=incident) to report an incident, or use the prompt below for a guided flow.',
+              prompt: 'incident',
+            },
+            {
+              id: 'submit-commitments',
+              title: 'Commitments',
+              text: 'Use this [submit form](/submit?type=other) to send a safety commitment, or use the prompt below for a guided flow.',
+              prompt: 'commitment',
+            },
+          ],
+        },
+      ] satisfies ContributeWay[])
+    : []),
   {
     id: 'other',
     title: 'Other Ways to Contribute',

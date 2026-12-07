@@ -1,3 +1,5 @@
+import { SHOW_ORGS } from '@/lib/env';
+
 // The reasons on the Features page (`app/features/page.tsx`). The site assistant reads them too
 // (`lib/ask/knowledge.ts`). The guided tour tells the same reasons, step by step (`lib/why-tour.ts`).
 
@@ -15,8 +17,12 @@ export type Reason = {
   text?: string;
 };
 
+/** The reasons about organizations (their commitments and incidents), left out while `SHOW_ORGS` is
+ * off. Their pages and tours start on organization pages. */
+const ORG_REASONS = ['safety-coordination', 'shared-understanding'];
+
 /** The reasons, one in each cell of the grid. */
-export const WHY_REASONS: Reason[] = [
+const ALL_REASONS: Reason[] = [
   {
     id: 'evaluations',
     head: 'Explore Safety Evaluations',
@@ -84,3 +90,5 @@ export const WHY_REASONS: Reason[] = [
     text: ``,
   },
 ];
+
+export const WHY_REASONS: Reason[] = SHOW_ORGS ? ALL_REASONS : ALL_REASONS.filter((r) => !ORG_REASONS.includes(r.id));

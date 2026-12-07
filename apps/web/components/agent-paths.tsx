@@ -4,6 +4,7 @@ import Link from '@/components/link';
 import { scrollToPart } from '@/components/on-this-page';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { AGENT_PATHS } from '@/lib/contribute';
+import { SHOW_ORGS } from '@/lib/env';
 import { cn } from '@/lib/utils';
 import {
   ArrowDown,
@@ -45,8 +46,9 @@ const BOX: Record<Id, Box> = {
   method: { cx: 250, ...LEAF },
   'method-eval': { cx: 415, ...LEAF },
   incident: { cx: 585, ...LEAF },
-  errors: { cx: 750, ...LEAF },
-  ideas: { cx: 915, ...LEAF },
+  // With organizations hidden, there is no incident path: the two other reports center under theirs.
+  errors: { cx: SHOW_ORGS ? 750 : 668, ...LEAF },
+  ideas: { cx: SHOW_ORGS ? 915 : 832, ...LEAF },
   pr: { cx: 250, ...END },
   form: { cx: 750, ...END },
 };
@@ -69,22 +71,24 @@ const ICONS: Record<Id, LucideIcon> = {
  * `from`, from the middle. `toDx`: where it ends on `to`. `curve`: it leaves straight down and
  * bends into `to`. */
 type Arrow = { from: Id; to: Id; dx?: number; toDx?: number; curve?: boolean };
-const ARROWS: Arrow[] = [
+const ALL_ARROWS: Arrow[] = [
   { from: 'start', to: 'research', dx: -110, curve: true },
   { from: 'start', to: 'report', dx: 110, curve: true },
   { from: 'research', to: 'model-eval', dx: -80, curve: true },
   { from: 'research', to: 'method' },
   { from: 'research', to: 'method-eval', dx: 80, curve: true },
   { from: 'report', to: 'incident', dx: -80, curve: true },
-  { from: 'report', to: 'errors' },
-  { from: 'report', to: 'ideas', dx: 80, curve: true },
+  { from: 'report', to: 'errors', ...(!SHOW_ORGS && { dx: -45, curve: true }) },
+  { from: 'report', to: 'ideas', dx: SHOW_ORGS ? 80 : 45, curve: true },
   { from: 'model-eval', to: 'pr', toDx: -70, curve: true },
   { from: 'method', to: 'pr' },
   { from: 'method-eval', to: 'pr', toDx: 70, curve: true },
   { from: 'incident', to: 'form', toDx: -70, curve: true },
-  { from: 'errors', to: 'form' },
-  { from: 'ideas', to: 'form', toDx: 70, curve: true },
+  { from: 'errors', to: 'form', ...(!SHOW_ORGS && { toDx: -45, curve: true }) },
+  { from: 'ideas', to: 'form', toDx: SHOW_ORGS ? 70 : 45, curve: true },
 ];
+/** The incident path's arrows go only with its box (`AGENT_PATHS` has it only with `SHOW_ORGS`). */
+const ARROWS = ALL_ARROWS.filter((a) => SHOW_ORGS || (a.from !== 'incident' && a.to !== 'incident'));
 
 /** In viewBox units: the space between an arrow's ends and its parts, and the length and half width
  * of its head. `TILT`: how far a curve's end leans to the side, for each unit it goes down. */

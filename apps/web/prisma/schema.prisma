@@ -563,6 +563,8 @@ model EvalVersion {
   // YYYY, YYYY-MM or YYYY-MM-DD: only as exact as the source.
   releasedDate String?
   changes      String?
+  // One or two plain sentences: what is new, for the home page's Latest Updates.
+  whatsNew     String?
   // `EvalDataset`, `ScoreDef[]`, `MetricDef[]`, `EvalRunner` and `SampleTerms` from the spec.
   dataset      Json?
   scores       Json      @default("[]")
@@ -1401,4 +1403,32 @@ model DeployHumanReview {
   @@unique([userId, modelId])
   @@index([modelId])
   @@map("deploy_human_review")
+}
+
+// One item of the home page's Latest Updates: a model audited, a new eval or eval version, a new
+// method or variant, or a new leader on a method eval. Refs are natural keys (slugs, `source|name`),
+// not ids, so an event copies to production as it is (/admin/sync). `key` makes each writer
+// idempotent: `model-audited:<source|name>`, `eval:<slug>`, `eval-version:<slug>@<version>`,
+// `method:<slug>`, `variant:<method>/<variant>`, `leader:<eval>:<old href>><new href>`.
+// The feed leaves out `hidden` ones and those whose model, eval, method or variant is not public.
+model SiteEvent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         String   @unique
+  // model_audited | new_eval | new_eval_version | new_method | new_variant | new_leader
+  kind        String
+  occurredAt  DateTime @db.Timestamptz(3)
+  modelKey    String?
+  evalSlug    String?
+  evalVersion String?
+  methodSlug  String?
+  variantSlug String?
+  title       String
+  summary     String?
+  // By kind: the eval version's changes, the variants of a new method, the old and new leader with scores.
+  data        Json     @default("{}")
+  hidden      Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([occurredAt])
+  @@map("site_event")
 }

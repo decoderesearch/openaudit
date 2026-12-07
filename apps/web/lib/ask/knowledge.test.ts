@@ -1,6 +1,7 @@
 import { ASK_KNOWLEDGE } from '@/lib/ask/knowledge';
 import { ASK_TOURS, pageKind, readablePage, splitTours, toursFor } from '@/lib/ask/pages';
 import { CONTRIBUTE_WAYS, type ContributeWay } from '@/lib/contribute';
+import { SHOW_ORGS } from '@/lib/env';
 import { FAQ_SECTIONS } from '@/lib/faqs';
 import { WHY_REASONS } from '@/lib/why';
 import { readdirSync, statSync } from 'node:fs';
@@ -96,13 +97,15 @@ describe('pages and tours', () => {
   it('offers tours that show known kinds of page', () => {
     for (const t of ASK_TOURS) expect(t.kinds.filter((k) => k === 'site page')).toEqual([]);
     expect(toursFor('/').map((t) => t.id)).toEqual(['home', 'short']);
-    expect(toursFor('/organizations/commitments').map((t) => t.id)).toContain('safety-coordination');
+    expect(toursFor('/contribute').map((t) => t.id)).toContain('research-coordination');
+    // The organizations' tours go with them while `SHOW_ORGS` is off.
+    expect(toursFor('/organizations/commitments').some((t) => t.id === 'safety-coordination')).toBe(SHOW_ORGS);
   });
 
   it('reads the tour tags of an answer', () => {
-    const { text, tours } = splitTours('The tour shows the dashboard.\n\n[tour:safety-coordination]');
-    expect(text).toBe('The tour shows the dashboard.');
-    expect(tours.map((t) => t.id)).toEqual(['safety-coordination']);
+    const { text, tours } = splitTours('The tour shows the methods.\n\n[tour:research-coordination]');
+    expect(text).toBe('The tour shows the methods.');
+    expect(tours.map((t) => t.id)).toEqual(['research-coordination']);
     expect(splitTours('Try it. [tour:nothing]').tours).toEqual([]);
     expect(splitTours('Streaming [tou').text).toBe('Streaming');
     expect(splitTours('A [tour:ho').text).toBe('A');

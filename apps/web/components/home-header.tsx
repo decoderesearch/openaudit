@@ -127,7 +127,8 @@ function place(
  * The bar fades as it scrolls away. `small`: the hero starts as the small bar (from a cookie, set
  * when the reader last scrolled it small): the title on one line, and the buttons at the right. A
  * click on the small title, or a scroll up at the top of the page, makes it large. `className`: the
- * large hero's height. From `lg` up, the page scrolls first: until the hero is gone, the mouse
+ * large hero's height. From `lg` up, the page scrolls only until the hero is its small bar, which
+ * stays (the home page's columns leave room for it); until then, the mouse
  * wheel scrolls the page, not the lists below it; and a wheel up, when no box under it can scroll
  * up, scrolls the page. */
 export function HomeHeader({
@@ -276,7 +277,7 @@ export function HomeHeader({
         aria-label="About OpenAudit"
         className={cn('relative flex w-full items-center overflow-hidden bg-sky-800', className)}
       >
-        <div className="mx-auto flex w-full max-w-page items-center gap-10 px-4 py-10 sm:px-6 lg:py-0 xl:gap-16">
+        <div className="mx-auto flex w-full max-w-page items-center gap-10 px-4 py-8 sm:px-6 lg:py-0 xl:gap-16">
           <div className="flex min-w-0 flex-1 flex-col items-center gap-6 lg:items-start lg:gap-8 lg:pl-4">
             <div ref={bigBox}>
               <h1

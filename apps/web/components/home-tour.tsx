@@ -1,5 +1,6 @@
 'use client';
 
+import { SHOW_ORGS } from '@/lib/env';
 import { driver, type DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { usePathname } from 'next/navigation';
@@ -32,11 +33,11 @@ function steps(): DriveStep[] {
         title: "What's OpenAudit?",
         popoverClass: 'home-tour-popover home-tour-wide',
         description: [
-          '<p>OpenAudit is an independent source for evaluations of AI models, safety methods, and organizations. Results come from both running evaluations ourselves, as well as from external sources.</p>',
+          `<p>OpenAudit is an independent source for evaluations of AI models${SHOW_ORGS ? ', safety methods, and organizations' : ' and safety methods'}. Results come from both running evaluations ourselves, as well as from external sources.</p>`,
           '<h3>Transparency and Reproducibility</h3>',
           '<p>OpenAudit hosts as much raw data and code as possible, including logs, artifacts, and metrics, so that evaluations can be replicated and exported.</p>',
           '<h3>Canonical Links</h3>',
-          "<p>URLs are intentionally simple. For example, <code>openaudit.com/google</code> is an organization's page, <code>openaudit.com/Qwen/Qwen3.6-27B</code> is a model's, and <code>openaudit.com/evaluations/varied-deception</code> is an evaluation.</p>",
+          `<p>URLs are intentionally simple. For example, ${SHOW_ORGS ? "<code>openaudit.com/google</code> is an organization's page, " : ''}<code>openaudit.com/Qwen/Qwen3.6-27B</code> is a model's, and <code>openaudit.com/evaluations/varied-deception</code> is an evaluation.</p>`,
           '<h3>Better Evaluations</h3>',
           "<p>There are too few safety evaluations today, and they're often outdated, lacking diversity, and contain errors. We hope that you'll create and submit better evaluations.</p>",
         ].join(''),
@@ -50,20 +51,24 @@ function steps(): DriveStep[] {
       ].join(''),
       side: 'right',
     }),
-    at('section[aria-label="Safety Methods"]', {
-      title: 'Safety Methods',
+    at('section[aria-label="Methods"]', {
+      title: 'Methods',
       description: [
         '<p>We want to know if the methods we use to monitor and test models are effective.</p>',
         '<p>Here, we evaluate methods against each other, either for safety-related purposes like honesty and deception, or to find the best variant of a specific method (for example, Workspace Lenses).</p>',
         '<p>All evaluations are open for public submissions: you can submit your own methods and variants to climb the leaderboards.</p>',
       ].join(''),
     }),
-    at('section[aria-label="Organizations"]', {
-      title: 'Organizations',
-      description:
-        '<p>Each organization has its own page, which contains its latest safety commitments (verified and un-verified, scored accordingly), incidents (including misalignment reports, hacks, etc) and notable employee departures.</p>',
-      side: 'left',
-    }),
+    ...(SHOW_ORGS
+      ? [
+          at('section[aria-label="Organizations"]', {
+            title: 'Organizations',
+            description:
+              '<p>Each organization has its own page, which contains its latest safety commitments (verified and un-verified, scored accordingly), incidents (including misalignment reports, hacks, etc) and notable employee departures.</p>',
+            side: 'left',
+          }),
+        ]
+      : []),
     at('[data-tour="updates"]', {
       title: 'Updates',
       description: '<p>Subscribe to get our new results by email: one email each week at most.</p>',
@@ -80,8 +85,7 @@ function steps(): DriveStep[] {
       element: () => shown('[data-tour="hero-buttons"]') as Element,
       popover: {
         title: 'What To Do Next',
-        description:
-          '<p>Explore the evaluations of models, methods, and organizations, or learn more OpenAudit details under <a href="/features"><strong>Features</strong></a>, <a href="/faqs"><strong>FAQs</strong></a>, and <a href="/contribute"><strong>How to Contribute</strong></a>.</p>',
+        description: `<p>Explore the evaluations of models${SHOW_ORGS ? ', methods, and organizations' : ' and methods'}, or learn more OpenAudit details under <a href="/features"><strong>Features</strong></a>, <a href="/faqs"><strong>FAQs</strong></a>, and <a href="/contribute"><strong>How to Contribute</strong></a>.</p>`,
         side: 'bottom',
         doneBtnText: 'Done',
       },

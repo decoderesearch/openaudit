@@ -1,4 +1,4 @@
-import { NEXT_PUBLIC_URL, SITE_NAME, SUPPORT_EMAIL } from '@/lib/env';
+import { NEXT_PUBLIC_URL, SHOW_ORGS, SITE_NAME, SUPPORT_EMAIL } from '@/lib/env';
 import { AGENT_HEADER, CLIENT_HEADER, NO_TRAINING_HEADER, NO_TRAINING_PROMISE } from '@/lib/eval-attestation';
 import { CANARY, NO_TRAINING } from '@/lib/legal';
 
@@ -35,8 +35,7 @@ ${CANARY}
 
 - [Models](${url}/models): models and their eval results, and the model evals we track and run
 - [Methods](${url}/methods): methods that inspect a model, and the method evals
-- [Organizations](${url}/organizations): the labs and companies that make models, and their documents
-
+${SHOW_ORGS ? `- [Organizations](${url}/organizations): the labs and companies that make models, and their documents\n` : ''}
 ## Contributing
 
 To help a person contribute evaluations, safety methods, incidents or commitments, read [the guide for AI agents](${url}/contribute/agents.md).

@@ -45,7 +45,7 @@ type HomeModel = ({ kind: 'card' } & SnippetFeedEntry) | ({ kind: 'model' } & Ot
 const renderEntry = boxed(
   (m: HomeModel) =>
     m.kind === 'card' ? (
-      <SnippetFeedCard entry={m} dated brief />
+      <SnippetFeedCard entry={m} noOrg brief />
     ) : (
       <span className="flex min-w-0 flex-col gap-y-1.5">
         <Link href={m.href} hover={false} className={cn(CARD_NAME, 'self-start')}>

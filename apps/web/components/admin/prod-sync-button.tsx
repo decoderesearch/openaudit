@@ -28,7 +28,7 @@ export function ProdSyncButton({
       const r = await syncToProdAction();
       if (r.ok)
         toast.success(
-          `Synced ${r.result.runs} runs, ${r.result.attempts.toLocaleString()} attempts, ${r.result.versions} card versions, ${r.result.panels} Deploymeter panels.`,
+          `Synced ${r.result.runs} runs, ${r.result.attempts.toLocaleString()} attempts, ${r.result.versions} card versions, ${r.result.panels} Deploymeter panels, ${r.result.events} Latest Updates.`,
         );
       else toast.error(r.error, { duration: 15000 });
     });

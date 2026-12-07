@@ -722,6 +722,10 @@ export interface EvalVersion {
    */
   changes?: string;
   /**
+   * What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Not that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first.
+   */
+  whatsNew?: string;
+  /**
    * Left out for `lab_internal` evals.
    */
   dataset?: EvalDataset;

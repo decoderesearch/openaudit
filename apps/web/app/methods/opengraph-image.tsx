@@ -15,7 +15,7 @@ export default async function Image() {
   return new ImageResponse(
     <OgEntity
       eyebrow="Methods"
-      title="Safety Methods"
+      title="Methods"
       path="/methods"
       lines={['How well interpretability and monitoring tools (SAEs, probes, LLM monitors) do their safety jobs.']}
       stats={[

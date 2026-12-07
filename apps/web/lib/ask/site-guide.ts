@@ -3,6 +3,8 @@
 // reasons and the Contribute page. `knowledge.test.ts` checks that each path here is a page.
 // Change this file when you add, move or remove a page (see "The site assistant" in AGENTS.md).
 
+import { SHOW_ORGS } from '@/lib/env';
+
 export const SITE_GUIDE = `# What OpenAudit is
 
 OpenAudit is an independent source for safety evaluations of AI models, AI organizations and safety methods. Decode Research, a non-profit, runs it. Results come from evaluations that we run ourselves, and from public sources such as system cards. OpenAudit keeps the raw data (logs, artifacts, metrics) so that people can check and repeat the results.
@@ -10,7 +12,7 @@ OpenAudit is an independent source for safety evaluations of AI models, AI organ
 # The pages (site map)
 
 Home and help
-- / : the home page. Three lists: Models (with Deploymeter scores), Safety Methods (method evaluations with their top 3 methods), and Organizations (with commitment points). The hero has Get Started (a box with the Full and Short Tutorials of the Features page) and Contribute (the How to Contribute page). The Help menu (the "?" in the navbar) has these two, Features and FAQs.
+- / : the home page. Three lists: Latest Updates (models we audited, new evaluations and evaluation versions with what changed, new methods and variants, and new leaders of method evaluations, newest first), Models (with Deploymeter scores), and Safety Methods (method evaluations with their top 3 methods). The hero has Get Started (a box with the Full and Short Tutorials of the Features page) and Contribute (the How to Contribute page). The Help menu (the "?" in the navbar) has these two, Features and FAQs.
 - /features : OpenAudit Features. The reasons for the site, each with a problem, a solution, examples and caveats, and guided tours.
 - /faqs : Frequently Asked Questions.
 - /contribute : How to Contribute. Agent prompts and paths for each kind of contribution.
@@ -72,7 +74,7 @@ Account
 - Known errors: evaluation items with a wrong answer key or a scorer that marks a good reply as failed. The evaluation pages leave the confirmed ones out of their Adjusted Pass Rate.
 - Release-date warning: the model was released after the evaluation's data was public, so the model may have seen the items in training. Most public evaluations are older than the newest models, so their scores can look better than they are (see /faqs#outdated).
 - System card: a lab's own report about a model. The System Card tab shows what the lab says; the default tab shows what we found.
-- Safety commitment: a policy or process that an organization committed to in public. Commitment points: how many parts of the commitment the organization meets. A commitment that cannot be checked independently gets half its points. See /faqs#commitments.
+- Safety commitment: a policy or process that an organization committed to in public. Commitment points: how many parts of the commitment the organization meets. A commitment that cannot be checked independently gets half its points.${SHOW_ORGS ? ' See /faqs#commitments.' : ''}
 - Incident: an event where an AI system or an organization caused or nearly caused harm, or broke a commitment. Departure: a notable person who left an organization.
 - Safety method: a tool that inspects or monitors a model, for example a probe (a lie detector that reads the model's activations), an LLM monitor, a logprob classifier, a sparse autoencoder (SAE) or a workspace lens. A variant: one version of a method (its recipe and settings). A harness (method evaluation harness): code that runs a method evaluation on a variant, with the same code as our runs.
 - Eval content: samples, attempts, transcripts, excerpts and logs. Only people can see it, after a statement that they are not an AI agent and will not train on it. Some of it shows harmful text.

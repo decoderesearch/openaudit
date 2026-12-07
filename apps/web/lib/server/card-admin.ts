@@ -5,6 +5,7 @@ import { NEXT_PUBLIC_URL } from '@/lib/env';
 import { adminEmails } from '@/lib/server/admins';
 import { openAuditPath } from '@/lib/server/openaudit-cards';
 import { deliver } from '@/lib/server/run-emails';
+import { modelAuditedEvent, recordSiteEvents } from '@/lib/site-events';
 
 // The admin view of OpenAudits: each model with public finished runs, and its card state.
 // A rebuild request sets `rebuildAt`; the cards worker builds it with no debounce. Each build
@@ -84,12 +85,21 @@ export async function requestCardRebuild(modelId: string, force: boolean): Promi
   return true;
 }
 
-/** Sets a draft to `status`. False: the version is not a draft (an admin did it first). */
+/** Sets a draft to `status`. False: the version is not a draft (an admin did it first). The first
+ * publish of a model's OpenAudit adds a Latest Updates event. */
 async function review(versionId: string, status: 'published' | 'discarded'): Promise<boolean> {
+  const at = new Date();
   const { count } = await prisma.openAuditCardVersion.updateMany({
     where: { id: versionId, status: 'draft' },
-    data: { status, reviewedAt: new Date() },
+    data: { status, reviewedAt: at },
   });
+  if (count > 0 && status === 'published') {
+    const v = await prisma.openAuditCardVersion.findUnique({
+      where: { id: versionId },
+      select: { card: { select: { model: { select: { source: true, name: true, displayName: true } } } } },
+    });
+    if (v) await recordSiteEvents(prisma, [modelAuditedEvent(v.card.model, at)]);
+  }
   return count > 0;
 }
 

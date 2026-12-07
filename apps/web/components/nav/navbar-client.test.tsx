@@ -1,3 +1,4 @@
+import { SHOW_ORGS } from '@/lib/env';
 import type { Viewer } from '@/lib/server/viewer';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -48,5 +49,14 @@ describe('account button', () => {
     show(viewer('admin'), 150);
     for (const b of screen.getAllByRole('button', { name: 'Account: 150 admin tasks' }))
       expect(b.textContent).toBe('99+');
+  });
+});
+
+describe('main nav', () => {
+  it('shows Models, Methods and Evaluations, then Organizations only when they show', () => {
+    show(viewer('admin'));
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    const items = [...nav.querySelectorAll(':scope > *')].map((e) => e.textContent?.trim());
+    expect(items).toEqual(['Models', 'Methods', 'Evaluations', ...(SHOW_ORGS ? ['Organizations'] : [])]);
   });
 });

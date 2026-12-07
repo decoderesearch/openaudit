@@ -11,6 +11,8 @@
   the task's own default.
 - To add a new model (documents, system card and eval runs), follow `ADD_MODEL.md`.
 - To add an eval that we can run, follow `ADD_AN_EVAL.md`.
+- When you add a version of an eval, write its `whatsNew` too: 1 or 2 plain sentences on what is
+  new, which the home page's Latest Updates shows (`ADD_AN_EVAL.md`, step 4).
 - To add a safety method, follow `ADD_A_METHOD.md`. To add an eval of methods, follow
   `ADD_A_METHOD_EVAL.md`.
 - To import a system card, follow `IMPORT_SYSTEM_CARD.md`.

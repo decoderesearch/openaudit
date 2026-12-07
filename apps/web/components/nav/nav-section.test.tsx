@@ -1,9 +1,11 @@
 import { MobileNav } from '@/components/nav/mobile-nav';
 import { NavSection } from '@/components/nav/nav-section';
+import { SHOW_ORGS } from '@/lib/env';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const pathname = { value: '/evaluations/workspace-lens-readout' };
+// A run page: the path does not tell its section, so the page sets it.
+const pathname = { value: '/runs/abc' };
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname.value,
   useSearchParams: () => new URLSearchParams(),
@@ -16,7 +18,7 @@ const selected = () =>
   null;
 
 afterEach(() => {
-  pathname.value = '/evaluations/workspace-lens-readout';
+  pathname.value = '/runs/abc';
 });
 
 describe('NavSection', () => {
@@ -65,6 +67,7 @@ describe('NavSection', () => {
     );
     expect(selected()).toBe('Methods');
     rerender(<MobileNav account={null} signedIn={false} />);
-    expect(selected()).toBe('Orgs');
+    // With organizations hidden, no tab is theirs.
+    expect(selected()).toBe(SHOW_ORGS ? 'Orgs' : null);
   });
 });

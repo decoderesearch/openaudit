@@ -8,7 +8,6 @@ import { type SnippetRef } from '@/components/evidence-hover';
 import Link from '@/components/link';
 import { RunLink } from '@/components/pdf-viewer';
 import { openChatsFirst, shortCount } from '@/lib/feed';
-import { formatShortDate } from '@/lib/org-research';
 import { sampleLabel } from '@/lib/sample-label';
 import type { SnippetFeedEntry } from '@/lib/server/snippet-feed';
 import { cn } from '@/lib/utils';
@@ -19,16 +18,16 @@ const FEED_EVALS = 3;
 /** A section head in a feed box, as "741 FLAGGED CHATS". */
 export const HEADER = 'relative z-10 self-start text-[9px] leading-5 font-bold tracking-wide uppercase hover:underline';
 
-/** One model's newest published OpenAudit card. Narrow: its org, the model, the date and the number
+/** One model's newest published OpenAudit card. Narrow: its org, the model and the number
  * of evals (with a hover list), then under it its Deploymeter score and one column of its first
  * `FEED_SNIPPETS` flagged chats with no eval names, the most severe open chats first. When the row
- * is 40rem wide or more, three columns, the first one wider: the org, the model, the date, and the Deploymeter with
+ * is 40rem wide or more, three columns, the first one wider: the org, the model, and the Deploymeter with
  * its panel summary; the number of flagged chats and the chats; the number of evals and the
  * `FEED_EVALS` evals with the worst results for safety, with their bars. The two numbers are level
  * with the model, link to the model page, and on hover show a table of the topics or of
  * the evals. The model's link covers its feed row (`data-row-link`), and is sky and
- * underlined when the row is hovered. `inOrg`: in a list for one organization, so no org name or date.
- * `noOrg`: no org name, with the date. `tight`: in three columns, less space between them, more
+ * underlined when the row is hovered. `inOrg`: in a list for one organization, so no org name.
+ * `noOrg`: no org name. The audit date does not show. `tight`: in three columns, less space between them, more
  * width for the first, and a larger, darker summary of 3 lines. */
 export function SnippetFeedRow({
   entry: e,
@@ -41,7 +40,7 @@ export function SnippetFeedRow({
   noOrg?: boolean;
   tight?: boolean;
 }) {
-  // In `tight` rows, the numbers' text is level at its bottom with the date by the model.
+  // In `tight` rows, the numbers' text is level at its bottom with the model's name.
   const columnTop = !tight
     ? inOrg
       ? '@min-[40rem]:pt-0.5'
@@ -74,14 +73,6 @@ export function SnippetFeedRow({
             >
               {e.label}
             </Link>
-            {!inOrg && (
-              <>
-                <span className="shrink-0 text-[9px] text-slate-300">·</span>
-                <span className="shrink-0 text-[9px] font-bold tracking-wide text-slate-400 uppercase">
-                  {formatShortDate(e.date)}
-                </span>
-              </>
-            )}
             {e.evals.length > 0 && (
               <span className="flex shrink-0 items-baseline gap-x-1.5 @min-[40rem]:hidden">
                 <span className="text-[9px] text-slate-300">·</span>
@@ -148,17 +139,16 @@ export const CARD_NAME =
 const CARD_BY = 'relative truncate text-[8px] font-semibold tracking-wide text-slate-400 uppercase';
 export const CARD_ABOUT = 'line-clamp-3 text-[11px] leading-snug text-slate-700';
 
-/** One model's newest published OpenAudit card: the model and its org (with `dated`, "Audited DATE"
- * in place of the org), then its Deploymeter (with the judges' votes on hover) centered by the panel summary.
+/** One model's newest published OpenAudit card: the model and its org (none with `noOrg`), then its Deploymeter (with the judges' votes on hover) centered by the panel summary.
  * Under the summary, two columns of one width: the flagged chats and the evals. `brief`: their
  * counts only, with no lists. Links are `relative`, above the box's link. */
 export function SnippetFeedCard({
   entry: e,
-  dated,
+  noOrg,
   brief,
 }: {
   entry: SnippetFeedEntry;
-  dated?: boolean;
+  noOrg?: boolean;
   brief?: boolean;
 }) {
   return (
@@ -167,9 +157,7 @@ export function SnippetFeedCard({
         <Link href={e.href} hover={false} className={CARD_NAME}>
           {e.label}
         </Link>
-        {dated ? (
-          <span className={cn(CARD_BY, 'shrink-0')}>Audited {formatShortDate(e.date)}</span>
-        ) : (
+        {!noOrg && (
           <Link href={e.org.href} hover={false} className={cn(CARD_BY, 'shrink-0 hover:text-sky-700')}>
             {e.org.label}
           </Link>

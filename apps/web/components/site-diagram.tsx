@@ -3,6 +3,7 @@
 import Link from '@/components/link';
 import { scrollToPart } from '@/components/on-this-page';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { SHOW_ORGS } from '@/lib/env';
 import { cn } from '@/lib/utils';
 import {
   ArrowUp,
@@ -39,8 +40,11 @@ type Part = {
   h: number;
 };
 
-/** The centers of the three columns, and the sizes of the parts. */
-const COLUMNS = [150, 500, 850];
+/** The centers of the three columns (two with organizations hidden), and the sizes of the parts. */
+const COLUMNS = SHOW_ORGS ? [150, 500, 850] : [300, 700];
+/** The parts about organizations: not shown without `SHOW_ORGS`. */
+const ORG_PARTS = new Set(['commitments', 'orgs']);
+const shown = ([id]: readonly [string, ...unknown[]]) => SHOW_ORGS || !ORG_PARTS.has(id);
 const CARD = { w: 280, h: 110 };
 const ROWS = { hub: 56, evals: 290, subject: 524 };
 
@@ -50,7 +54,7 @@ const PARTS: Part[] = [
     kind: 'hub',
     label: 'OpenAudit',
     href: '/features',
-    about: 'Independent evaluations of AI models, organizations, and safety methods. Why OpenAudit?',
+    about: `Independent evaluations of AI models, ${SHOW_ORGS ? 'organizations, ' : ''}and safety methods. Why OpenAudit?`,
     cx: 500,
     cy: ROWS.hub,
     w: 360,
@@ -80,17 +84,19 @@ const PARTS: Part[] = [
         'Tests that score how well each safety method does its job.',
       ],
     ] as const
-  ).map(([id, label, icon, href, about], i) => ({
-    id,
-    kind: 'evals' as const,
-    label,
-    icon,
-    href,
-    about,
-    cx: COLUMNS[i],
-    cy: ROWS.evals,
-    ...CARD,
-  })),
+  )
+    .filter(shown)
+    .map(([id, label, icon, href, about], i) => ({
+      id,
+      kind: 'evals' as const,
+      label,
+      icon,
+      href,
+      about,
+      cx: COLUMNS[i],
+      cy: ROWS.evals,
+      ...CARD,
+    })),
   ...(
     [
       [
@@ -103,31 +109,35 @@ const PARTS: Part[] = [
       ['models', 'Models', Bot, '/models', 'AI models, with their safety cards and flagged chats.'],
       [
         'methods',
-        'Safety Methods',
+        'Methods',
         HardHat,
         '/methods',
         'Tools that help make models safe, for example probes, monitors, and sparse autoencoders.',
       ],
     ] as const
-  ).map(([id, label, icon, href, about], i) => ({
-    id,
-    kind: 'subject' as const,
-    label,
-    icon,
-    href,
-    about,
-    cx: COLUMNS[i],
-    cy: ROWS.subject,
-    ...CARD,
-  })),
+  )
+    .filter(shown)
+    .map(([id, label, icon, href, about], i) => ({
+      id,
+      kind: 'subject' as const,
+      label,
+      icon,
+      href,
+      about,
+      cx: COLUMNS[i],
+      cy: ROWS.subject,
+      ...CARD,
+    })),
 ];
 
 type Side = 'top' | 'bottom' | 'left' | 'right';
 /** `toDx`: where the arrow ends, from the middle of that side of `to`. `curve`: it leaves straight
  * out and bends into `to`. */
-const ARROWS: { from: string; at: Side; to: string; on: Side; toDx?: number; curve?: boolean }[] = [
+type Arrow = { from: string; at: Side; to: string; on: Side; toDx?: number; curve?: boolean };
+const ALL_ARROWS: Arrow[] = [
   { from: 'commitments', at: 'top', to: 'openaudit', on: 'bottom', toDx: -120, curve: true },
-  { from: 'model-evals', at: 'top', to: 'openaudit', on: 'bottom' },
+  // With organizations hidden, it curves into OpenAudit as the method evaluations' arrow does.
+  { from: 'model-evals', at: 'top', to: 'openaudit', on: 'bottom', ...(!SHOW_ORGS && { toDx: -120, curve: true }) },
   { from: 'method-evals', at: 'top', to: 'openaudit', on: 'bottom', toDx: 120, curve: true },
   { from: 'orgs', at: 'top', to: 'commitments', on: 'bottom' },
   { from: 'models', at: 'top', to: 'model-evals', on: 'bottom' },
@@ -135,6 +145,7 @@ const ARROWS: { from: string; at: Side; to: string; on: Side; toDx?: number; cur
   { from: 'orgs', at: 'right', to: 'models', on: 'left' },
   { from: 'methods', at: 'left', to: 'models', on: 'right' },
 ];
+const ARROWS = ALL_ARROWS.filter((a) => SHOW_ORGS || !(ORG_PARTS.has(a.from) || ORG_PARTS.has(a.to)));
 
 /** In viewBox units: the space between an arrow's ends and its parts, and the length and half width
  * of its head. `TILT`: how far a curve's end leans to the side, for each unit it goes up. */

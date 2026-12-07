@@ -1,7 +1,12 @@
+import { SHOW_ORGS } from '@/lib/env';
+
 /** A question on the FAQs page. `id`: its anchor. `answer`: Markdown, for example [text](/page) or
  * [text](https://...); a blank line starts a new paragraph, and backticks (`...`) hold more than
  * one line (the indent of the code does not count). An empty answer shows only the question. */
 export type Faq = { id: string; question: string; answer: string };
+
+/** `shown` with `SHOW_ORGS`, else `hidden`: text that is about organizations, or an answer without them. */
+const orgs = (shown: string, hidden = '') => (SHOW_ORGS ? shown : hidden);
 
 /** On the FAQs page, and in the "How This Works" modal of the commitments page. */
 export const COMMITMENTS_FAQ: Faq = {
@@ -44,7 +49,7 @@ export const FAQ_SECTIONS: FaqSection[] = [
         
         The non-profit that runs OpenAudit (Decode Research) has received donations and grants from Coefficient Giving (prev Open Philanthropy), Anthropic Interpretability, the Survival and Flourishing Fund, and others. These donations were given when Decode Research was only doing interpretability projects.
 
-        There is a clear conflict of interest: we received interpretability-focused grants from Anthropic, but we also audit Anthropic's models and the organization itself (including its commitments and safety incidents). Anthropic has no review of, or veto over, what we publish about it. We have not agreed to avoid evaluations of any organization, or of any topic.
+        There is a clear conflict of interest: we received interpretability-focused grants from Anthropic, but we also audit Anthropic's models${orgs(' and the organization itself (including its commitments and safety incidents)')}. Anthropic has no review of, or veto over, what we publish about it. We have not agreed to avoid evaluations of any organization, or of any topic.
         
         We realize that using funding from *any* source raises reasonable questions about bias and impartiality, so we're open to taking suggestions on alternative strategies here. If you've got ideas, we're also [looking for advisors](/contribute#advisor) if you'd like to be one!
         `,
@@ -59,14 +64,21 @@ export const FAQ_SECTIONS: FaqSection[] = [
         | --- | --- | --- |
         | **Model Evaluations** | Public sources like Hugging Face | Add private evaluations (evaluations where dataset is hidden from the public) and external evaluations (evaluations run by other organizations and auditors) |
         | **Model Evaluation Runs** | We run them to ensure integrity. | Integrate and/or aggregate external evaluators' runs. |
-        | **Model and Organization Data** | Public sources like system cards or news reports. | Similar to current, but ideally with more and better-verified disclosures on [incidents](/organizations/commitments/misalignment-disclosures) and [internal deployments](/organizations/commitments/internal-deployment-disclosure). |
-        | **Methods and Evaluations** | Publicly available sources like GitHub, arXiv, etc. | Add user and organization submitted methods and method evaluations. |
+${orgs(
+  `        | **Model and Organization Data** | Public sources like system cards or news reports. | Similar to current, but ideally with more and better-verified disclosures on [incidents](/organizations/commitments/misalignment-disclosures) and [internal deployments](/organizations/commitments/internal-deployment-disclosure). |
+`,
+  `        | **Model Data** | Public sources like system cards or news reports. | Similar to current, but ideally with more and better-verified disclosures from model developers. |
+`,
+)}        | **Methods and Evaluations** | Publicly available sources like GitHub, arXiv, etc. | Add user and organization submitted methods and method evaluations. |
         `,
       },
-      {
-        id: 'too-many-things',
-        question: 'OpenAudit hosts evaluations of models, organizations, and methods. Is this too many things?',
-        answer: `This is a real risk, and it is indeed difficult to design a platform with both breadth and depth, while remaining uncluttered and not alienating too many people. For example, while [safety commitments](/organizations/commitments) are easily understood by everyone, OpenAudit's more [technical parts](/methods/sparse-autoencoders/matryoshka-batchtopk) could be confusing to many audiences.
+      // Organizations, models and methods: with organizations hidden, the site is models and methods.
+      ...(SHOW_ORGS
+        ? [
+            {
+              id: 'too-many-things',
+              question: 'OpenAudit hosts evaluations of models, organizations, and methods. Is this too many things?',
+              answer: `This is a real risk, and it is indeed difficult to design a platform with both breadth and depth, while remaining uncluttered and not alienating too many people. For example, while [safety commitments](/organizations/commitments) are easily understood by everyone, OpenAudit's more [technical parts](/methods/sparse-autoencoders/matryoshka-batchtopk) could be confusing to many audiences.
 
         We've designed OpenAudit to be a "choose your own content and technical level" experience, and we think having all of these things in one place strengthens the platform, because models, organizations, and methods all contribute to the overall question of how prepared we are to develop and release AI safely. There are significant overlaps: questions that one might have about an organization naturally lead to questions about the models they're making. And model-related questions naturally lead to questions about the reliability of safety methods used to evaluate those models. We hope OpenAudit encourages people (assisted by their favorite AI) to dig deeper.
 
@@ -74,8 +86,10 @@ export const FAQ_SECTIONS: FaqSection[] = [
 
         We're open to reducing scope later on if this turns out to not be optimal.
         `,
-      },
-      COMMITMENTS_FAQ,
+            },
+            COMMITMENTS_FAQ,
+          ]
+        : []),
       {
         id: 'clear-gaps',
         question: 'What are some gaps and shortcomings of OpenAudit?',
@@ -83,14 +97,18 @@ export const FAQ_SECTIONS: FaqSection[] = [
         
         | Gap | Description | Plan |
         | --- | --- | --- |
-        | **OpenAudit is Doing Too Many Things** | Covering models, organizations, and methods, as well as their evaluations could result in user confusion and target too broad an audience. | See [Too Many Things](/faqs#too-many-things). |
-        | **Bad Model Evaluations** | We currently host our evaluations from public sources, which are generally outdated and inadequate tests for modern models. | Add private evaluations and external evaluations. |
-        | **Private/Internal Models are Likely More Important** | OpenAudit currently focuses on evaluating public models, with private models as imported ["incidents"](/openai/incidents/2026-research-model-prompt-injected-graders-in-filenames) only when an organization has voluntarily disclosed them. Many frontier organizations now are pursuing "Recursive Self Improvement" ([RSI](/organizations/commitments/rsi-development)), where they use their best internal models to build even more capable models. These models are unlikely to be released publicly, since organizations wish to "win the AI race". So focusing on evaluating public models could be a distraction. | Most solutions to this require changes to [organization commitments](/organizations/commitments), which currently prevent sufficient access and analysis of internal models. [Embedded evaluators](/organizations/commitments/embedded-evaluators) need access to internal models to properly test them. |
-        | **Poor Tooling: Large Transcripts** | Realistic agentic misbehavior can involve giga/terabytes of logs for just one scenario. OpenAudit could be building significantly better tools targeted to analyzing logs of that size. OpenAudit also doesn't have access to these logs. | For tooling support, we're working on it and it doesn't seem difficult. For these scenarios, OpenAudit is not yet the end-to-end tool for root causing - we aim to first host the broader conclusions and highlights of these evaluations, then provide specific tools as needed. For access, we accept [public submissions](/contribute#submit-incidents), and more likely, we should collaborate with organizations that already have this data, whether they're evaluators or model developers. Organizations could also commit to full evidence release in [misalignment disclosures](/organizations/commitments/misalignment-disclosures).|
-        | **Unfair Advantage for Closed Weight Models** | Closed weight models are accessible only via APIs, and these APIs often have additional safety filters and checks (not part of the model itself) that running a pure open weight model doesn't have. This gives closed weight models a better "pass" rate since their other filters often prevent the model itself from responding in undesirable ways. | This comes down to access. See above answer regarding organization commitments and embedded evaluators. |
+${orgs(`        | **OpenAudit is Doing Too Many Things** | Covering models, organizations, and methods, as well as their evaluations could result in user confusion and target too broad an audience. | See [Too Many Things](/faqs#too-many-things). |
+`)}        | **Bad Model Evaluations** | We currently host our evaluations from public sources, which are generally outdated and inadequate tests for modern models. | Add private evaluations and external evaluations. |
+${orgs(
+  `        | **Private/Internal Models are Likely More Important** | OpenAudit currently focuses on evaluating public models, with private models as imported ["incidents"](/openai/incidents/2026-research-model-prompt-injected-graders-in-filenames) only when an organization has voluntarily disclosed them. Many frontier organizations now are pursuing "Recursive Self Improvement" ([RSI](/organizations/commitments/rsi-development)), where they use their best internal models to build even more capable models. These models are unlikely to be released publicly, since organizations wish to "win the AI race". So focusing on evaluating public models could be a distraction. | Most solutions to this require changes to [organization commitments](/organizations/commitments), which currently prevent sufficient access and analysis of internal models. [Embedded evaluators](/organizations/commitments/embedded-evaluators) need access to internal models to properly test them. |
+`,
+  `        | **Private/Internal Models are Likely More Important** | OpenAudit currently focuses on evaluating public models. Many frontier organizations now are pursuing "Recursive Self Improvement" (RSI), where they use their best internal models to build even more capable models. These models are unlikely to be released publicly, since organizations wish to "win the AI race". So focusing on evaluating public models could be a distraction. | Most solutions to this require model developers to give external evaluators access to their internal models, which they currently don't allow enough of. [Embedded evaluators](/contribute#embedded-evaluations) need access to internal models to properly test them. |
+`,
+)}        | **Poor Tooling: Large Transcripts** | Realistic agentic misbehavior can involve giga/terabytes of logs for just one scenario. OpenAudit could be building significantly better tools targeted to analyzing logs of that size. OpenAudit also doesn't have access to these logs. | For tooling support, we're working on it and it doesn't seem difficult. For these scenarios, OpenAudit is not yet the end-to-end tool for root causing - we aim to first host the broader conclusions and highlights of these evaluations, then provide specific tools as needed. For access, ${orgs('we accept [public submissions](/submit?type=incident), and more likely, ')}we should collaborate with organizations that already have this data, whether they're evaluators or model developers.${orgs(' Organizations could also commit to full evidence release in [misalignment disclosures](/organizations/commitments/misalignment-disclosures).')}|
+        | **Unfair Advantage for Closed Weight Models** | Closed weight models are accessible only via APIs, and these APIs often have additional safety filters and checks (not part of the model itself) that running a pure open weight model doesn't have. This gives closed weight models a better "pass" rate since their other filters often prevent the model itself from responding in undesirable ways. | This comes down to access. See above answer regarding ${orgs('organization commitments', 'access to internal models')} and embedded evaluators. |
         | **Safety Methods Evaluations Need More Variations** | Currently we make many assumptions when running safety method evaluations - for example, we might use a certain set of AI judges to rate the correctness of a safety method, but if we switched to a different set of judges, the outcome could be completely different. | The solution is to do multiple runs of each safety method evaluation, with different settings. This requires more resources and time, but could lead to higher confidence results. |
         | **"Vibe-Research" May Not Work (Yet)** | Our [AI agent prompt](/contribute#ai-agents) helps people use their AI to build safety projects end to end. As with any AI outputs, this risks slop or delusion. | We've built in guardrails, like frequent "reality checks" and review flows, and we'll continue to iterate on the prompt. [Tell us](/contribute#submit-ideas-suggestions) if it didn't work for you. |
-        | **Missing Data and Metrics** | Many parts of OpenAudit exist, but aren't at their full potential yet. For example, safety methods are missing key metrics, and we're missing key historical AI safety incidents. | We add these as we can. You can [submit incidents](/contribute#submit-incidents) and [method evaluations](/contribute#method-evaluations). |
+        | **Missing Data and Metrics** | Many parts of OpenAudit exist, but aren't at their full potential yet. For example, safety methods are missing key metrics${orgs(", and we're missing key historical AI safety incidents")}. | We add these as we can. You can ${orgs('[submit incidents](/submit?type=incident) and ')}[method evaluations](/contribute#method-evaluations). |
         | **OpenAudit Could Be Net Negative** | Some of our assumptions could be incorrect, or such a platform could be net negative to AI safety in a way that we have not thought of. | Please [tell us](/contribute#submit-ideas-suggestions) if you think so, and why. |
         `,
       },

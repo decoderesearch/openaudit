@@ -82,8 +82,9 @@ function hideVeil() {
   setTimeout(() => v?.remove(), 400);
 }
 
-/** The `CONSENT` step's form: `box` is in its popover; `TourConsentHost` puts the form in it. */
-type Consent = { box: HTMLElement; onDone: () => void; onShown: () => void };
+/** The `CONSENT` step's form: `box` is in its popover; `TourConsentHost` puts the form in it.
+ * `onAgree`: when the reader checks or unchecks the box. */
+type Consent = { box: HTMLElement; onDone: () => void; onShown: () => void; onAgree: (agreed: boolean) => void };
 let consent: Consent | null = null;
 const listeners = new Set<() => void>();
 const setConsent = (c: Consent | null) => {
@@ -667,12 +668,15 @@ function startTour(ids: string[], router: Router, ask = true, short = false) {
           );
           return;
         }
-        popover.nextButton.textContent = 'Continue Without Agreeing';
-        popover.nextButton.classList.add('home-tour-decline');
+        const decline = popover.nextButton;
+        decline.textContent = "Don't Show Eval Content";
+        decline.classList.add('home-tour-decline');
         const box = document.createElement('div');
         box.className = 'mt-3';
         popover.description.append(box);
-        setConsent({ box, onDone: () => void go(i + 1), onShown: () => d.refresh() });
+        // With the box checked, the reader goes on with the form's button, not without the content.
+        const onAgree = (agreed: boolean) => (decline.disabled = agreed);
+        setConsent({ box, onDone: () => void go(i + 1), onShown: () => d.refresh(), onAgree });
       } else if (isOutro(s)) {
         const button = (name: string) => popover.description.querySelector<HTMLButtonElement>(name);
         button('.why-tour-contribute')?.addEventListener('click', () => {
@@ -692,6 +696,8 @@ function startTour(ids: string[], router: Router, ask = true, short = false) {
     },
     onNextClick: () => {
       const i = d.getActiveIndex() ?? 0;
+      // The arrow keys also click next: not past a checked statement that is not sent yet.
+      if (steps[i] === CONSENT && d.getState('popover')?.nextButton.disabled) return;
       if (!isOutro(steps[i])) void go(i + 1, '.driver-popover-next-btn');
     },
     onPrevClick: () => void go((d.getActiveIndex() ?? 0) - 1, '.driver-popover-prev-btn'),
@@ -784,7 +790,7 @@ function startTour(ids: string[], router: Router, ask = true, short = false) {
 
 function ConsentForm({ consent }: { consent: Consent }) {
   useEffect(() => consent.onShown(), [consent]);
-  return <AttestationForm onDone={consent.onDone} />;
+  return <AttestationForm onDone={consent.onDone} onAgree={consent.onAgree} />;
 }
 
 /** Puts the statement form in the tour's `CONSENT` step. Once on the page that starts the tours. */

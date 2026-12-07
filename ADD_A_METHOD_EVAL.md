@@ -60,6 +60,9 @@ The parts:
 - `versions[0].methodSetup` (topic evals): `definition` (what counts as a positive case),
   `calibration` (how each detector sets its threshold) and `subjectOrder` (how to sort the subject
   models, with its source).
+- A new version (put it first in `versions`): `changes` and `whatsNew`, as in `ADD_AN_EVAL.md`
+  (step 4). `whatsNew` is 1 or 2 plain sentences on what is new, for the home page's Latest
+  Updates, not that the eval was run again.
 
 Check the file:
 

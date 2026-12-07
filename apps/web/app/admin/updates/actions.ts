@@ -1,5 +1,6 @@
 'use server';
 
+import { setSiteEventHidden } from '@/lib/server/site-events';
 import { runDigest, updatesSendOn } from '@/lib/server/update-digest';
 import { getViewer, isAdmin } from '@/lib/server/viewer';
 import { revalidatePath } from 'next/cache';
@@ -24,4 +25,14 @@ export async function sendDigestAction(): Promise<SendResult> {
     revalidatePath('/admin/updates');
     return { ok: false, error: e instanceof Error ? e.message : 'Send failed.' };
   }
+}
+
+export type HideResult = { ok: true } | { ok: false; error: string };
+
+/** Admins only: hides an event from the home page's Latest Updates, or shows it again. */
+export async function setSiteEventHiddenAction(id: string, hidden: boolean): Promise<HideResult> {
+  if (!isAdmin(await getViewer())) return { ok: false, error: 'Only admins can do this.' };
+  if (!(await setSiteEventHidden(id, hidden))) return { ok: false, error: 'No such update.' };
+  revalidatePath('/admin/updates');
+  return { ok: true };
 }

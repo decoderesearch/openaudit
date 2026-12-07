@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   openAuditCard: { findUnique: vi.fn(), upsert: vi.fn() },
   openAuditCardVersion: { findUnique: vi.fn(), updateMany: vi.fn() },
   emailLog: { create: vi.fn() },
+  siteEvent: { createMany: vi.fn() },
 }));
 const mail = vi.hoisted(() => ({ admins: vi.fn(), deliver: vi.fn() }));
 vi.mock('@/lib/db', () => ({ prisma: db }));
@@ -69,6 +70,32 @@ describe('publishCardVersion and discardCardVersion', () => {
     expect(first.data.status).toBe('published');
     expect(first.data.reviewedAt).toBeInstanceOf(Date);
     expect(second.data.status).toBe('discarded');
+  });
+
+  it('adds a model-audited event on publish, and none on discard', async () => {
+    db.openAuditCardVersion.updateMany.mockResolvedValue({ count: 1 });
+    db.openAuditCardVersion.findUnique.mockResolvedValue({
+      card: { model: { source: 'hf', name: 'Qwen/Qwen3.6-27B', displayName: 'Qwen3.6 27B' } },
+    });
+    db.siteEvent.createMany.mockResolvedValue({ count: 1 });
+    await publishCardVersion(VERSION);
+    await discardCardVersion(VERSION);
+    expect(db.siteEvent.createMany).toHaveBeenCalledTimes(1);
+    const arg = db.siteEvent.createMany.mock.calls[0]![0];
+    expect(arg.skipDuplicates).toBe(true);
+    expect(arg.data[0]).toMatchObject({
+      key: 'model-audited:hf|Qwen/Qwen3.6-27B',
+      kind: 'model_audited',
+      modelKey: 'hf|Qwen/Qwen3.6-27B',
+      title: 'Qwen3.6 27B',
+    });
+    expect(arg.data[0].occurredAt).toEqual(db.openAuditCardVersion.updateMany.mock.calls[0]![0].data.reviewedAt);
+  });
+
+  it('adds no event when the version was not a draft', async () => {
+    db.openAuditCardVersion.updateMany.mockResolvedValue({ count: 0 });
+    await publishCardVersion(VERSION);
+    expect(db.siteEvent.createMany).not.toHaveBeenCalled();
   });
 });
 

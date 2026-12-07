@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SelectNative } from '@/components/ui/select-native';
 import { Textarea } from '@/components/ui/textarea';
+import { SHOW_ORGS } from '@/lib/env';
 import {
   bodyOfHash,
   CREDIT_FIELDS,
@@ -169,7 +170,7 @@ type StartValues = {
 /** The state of a submission form, from its start values. The dialog keeps it while it is closed,
  * so a draft stays. `reset` goes back to the start values. */
 function useSubmission({
-  type: startType = 'incident',
+  type: startType = SHOW_ORGS ? 'incident' : 'evaluation',
   body: startBody = '',
   fields: startFields = NO_FIELDS,
   methods,
@@ -284,7 +285,7 @@ type Submission = ReturnType<typeof useSubmission>;
 
 /** The How to Contribute subsection for each type: an AI agent can guide the person through it. */
 const CONTRIBUTE_GUIDE: Record<ReportType, string> = {
-  incident: '/contribute#submit-incidents',
+  incident: SHOW_ORGS ? '/contribute#submit-incidents' : '/contribute#other',
   evaluation: '/contribute#model-evaluations',
   method: '/contribute#safety-methods',
   other: '/contribute#other',
@@ -343,6 +344,8 @@ function SubmissionForm({
     setField,
     fields,
   } = s;
+  // With organizations hidden, Incident shows only when a link opened the form on it.
+  const types = REPORT_TYPES.filter((t) => SHOW_ORGS || t.id !== 'incident' || type === 'incident');
   return state.kind === 'sent' ? (
     <div className="flex flex-col gap-y-4">
       <p className="text-sm text-slate-700">
@@ -357,8 +360,8 @@ function SubmissionForm({
     <form onSubmit={submit} className="flex flex-col gap-y-4">
       <fieldset className="flex flex-col gap-y-2">
         <legend className="sr-only">Submission type</legend>
-        <div className="grid grid-cols-4 gap-1.5">
-          {REPORT_TYPES.map((t) => (
+        <div className={cn('grid gap-1.5', types.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+          {types.map((t) => (
             <label
               key={t.id}
               className={cn(

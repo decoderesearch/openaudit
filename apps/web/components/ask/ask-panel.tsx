@@ -29,7 +29,7 @@ type Suggestion = string | { label: string; href: string };
 /** Suggestions to start with, for each kind of page (`pageKind`). Each must make sense on all pages
  * of its kinds: an evaluation page can be of a model eval or of a method eval. */
 const SUGGESTIONS: [kinds: string[], suggestions: Suggestion[]][] = [
-  [['home'], ['What is OpenAudit, in short?', 'How do I read the % on each model?']],
+  [['home'], ['What is OpenAudit?', 'How do I read the % on each model?']],
   [
     ['model'],
     [

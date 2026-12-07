@@ -25,8 +25,9 @@ const RUN = '/runs/1CfkcdDC6KkBvEc5boxFdy';
 
 /** The tour of each reason on the Why OpenAudit page, by the reason's `id`, in the page's order. The
  * full tour is these tours, one after the other. The first Solution step's title is the reason's head.
- * An action step has no `part`. */
-export const WHY_TOURS: Record<string, TourStep[]> = {
+ * An action step has no `part`. Only the tours of `WHY_REASONS` (organizations' reasons are left out
+ * while `SHOW_ORGS` is off). */
+const ALL_TOURS: Record<string, TourStep[]> = {
   evaluations: [
     {
       path: '/models',
@@ -284,6 +285,10 @@ export const WHY_TOURS: Record<string, TourStep[]> = {
     },
   ],
 };
+
+export const WHY_TOURS: Record<string, TourStep[]> = Object.fromEntries(
+  Object.entries(ALL_TOURS).filter(([id]) => WHY_REASONS.some((r) => r.id === id)),
+);
 
 /** The short tour: one step for each reason, with its head and its solution text without links. The
  * step's page is the solution's first link. It highlights what the reason's tour first highlights

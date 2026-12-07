@@ -26,7 +26,7 @@ export default async function MethodsPage({ searchParams }: { searchParams: Prom
 
   return (
     <Page fit="lg">
-      <PageTitle className="shrink-0 text-lg sm:text-xl">Safety Methods and Method Evaluations</PageTitle>
+      <PageTitle className="shrink-0 text-lg sm:text-xl">Methods and Method Evaluations</PageTitle>
       <div className={FEED_PAGE}>
         <Fold more="Show more methods">
           <MethodBrowser methods={items} className="min-h-0 min-w-0 flex-1" />

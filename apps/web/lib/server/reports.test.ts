@@ -61,7 +61,7 @@ describe('reportEmail', () => {
     const e = reportEmail(report({ fields: { name: 'Lie Bench', tests: 'methods' } }), 7);
     expect(e.subject).toMatch(/\[\S+ SUB-7\] Evaluation: Lie Bench$/);
     expect(e.text).toContain('From:\na@b.co');
-    expect(e.text).toContain('What It Evaluates:\nSafety methods');
+    expect(e.text).toContain('What It Evaluates:\nMethods');
     expect(e.text).toContain('Credit:\nNot given');
     expect(e.text).toContain('/admin/submissions#SUB-7');
     expect(e.html).toContain('My eval &lt;b&gt;');

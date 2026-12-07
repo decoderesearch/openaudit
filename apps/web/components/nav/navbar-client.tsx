@@ -5,6 +5,7 @@ import { useAsk } from '@/components/ask/ask-store';
 import { HelpButtons } from '@/components/hero-buttons';
 import Link from '@/components/link';
 import { BetaBadge } from '@/components/nav/beta-badge';
+import { EvalsMenu } from '@/components/nav/evals-menu';
 import { MethodsMenu } from '@/components/nav/methods-menu';
 import { MobileNav } from '@/components/nav/mobile-nav';
 import { ModelsMenu } from '@/components/nav/models-menu';
@@ -26,7 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { signOut } from '@/lib/auth-client';
-import { SITE_NAME } from '@/lib/env';
+import { SHOW_ORGS, SITE_NAME } from '@/lib/env';
 import type { NavMethods } from '@/lib/server/nav-methods';
 import type { NavOrgs } from '@/lib/server/nav-orgs';
 import type { Viewer } from '@/lib/server/viewer';
@@ -41,8 +42,9 @@ type NavLink = { href: string; label: string; icon?: LucideIcon };
 
 const PUBLIC_LINKS: NavLink[] = [
   { href: '/models', label: 'Models' },
-  { href: '/methods', label: 'Safety Methods' },
-  { href: '/organizations', label: 'Organizations' },
+  { href: '/methods', label: 'Methods' },
+  { href: '/evaluations', label: 'Evaluations' },
+  ...(SHOW_ORGS ? [{ href: '/organizations', label: 'Organizations' }] : []),
 ];
 
 const ACCOUNT_LINKS: NavLink[] = [
@@ -123,6 +125,8 @@ export default function NavbarClient({
                 <ModelsMenu key={l.href} active={isActive(l.href)} />
               ) : l.href === '/organizations' ? (
                 <OrgsMenu key={l.href} active={isActive(l.href)} orgs={menus.orgs} />
+              ) : l.href === '/evaluations' ? (
+                <EvalsMenu key={l.href} active={isActive(l.href)} />
               ) : l.href === '/methods' ? (
                 <MethodsMenu key={l.href} active={isActive(l.href)} methods={menus.methods} />
               ) : l.href === '/topics' ? (

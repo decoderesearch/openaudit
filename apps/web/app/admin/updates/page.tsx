@@ -1,8 +1,10 @@
 import { SendDigestButton } from '@/app/admin/updates/send-button';
+import { SiteEventsTable } from '@/app/admin/updates/site-events-table';
 import { Section } from '@/components/catalog/parts';
 import Link from '@/components/link';
 import { LocalTime } from '@/components/local-time';
 import { Page, PageHeader } from '@/components/page';
+import { adminSiteEvents } from '@/lib/server/site-events';
 import { recentDigests, runDigest, updatesSendOn } from '@/lib/server/update-digest';
 import { segmentSizes, updatesOff } from '@/lib/server/updates';
 import { getViewer, isAdmin } from '@/lib/server/viewer';
@@ -15,10 +17,11 @@ export const metadata: Metadata = { title: 'Email updates', robots: { index: fal
 export default async function AdminUpdatesPage() {
   if (!isAdmin(await getViewer())) notFound();
   const off = updatesOff();
-  const [preview, history, sizes] = await Promise.all([
+  const [preview, history, sizes, events] = await Promise.all([
     runDigest({ send: false }),
     recentDigests(),
     off ? Promise.resolve(null) : segmentSizes().catch((e: Error) => e),
+    adminSiteEvents(),
   ]);
   const sendOn = updatesSendOn();
   return (
@@ -114,6 +117,18 @@ export default async function AdminUpdatesPage() {
         ) : (
           <p className="text-sm text-slate-500">No email sent yet.</p>
         )}
+      </Section>
+      <Section title="Latest Updates on the home page">
+        <SiteEventsTable
+          events={events.map((e) => ({
+            id: e.id,
+            kind: e.kind,
+            date: e.occurredAt.toISOString().slice(0, 10),
+            title: e.title,
+            evalVersion: e.evalVersion,
+            hidden: e.hidden,
+          }))}
+        />
       </Section>
     </Page>
   );

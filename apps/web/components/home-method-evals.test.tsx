@@ -41,7 +41,7 @@ describe('HomeMethodEvals', () => {
       />,
     );
     const trees = screen.getAllByRole('region').map((s) => s.getAttribute('aria-label'));
-    expect(trees).toEqual(['Safety Methods', 'Lenses', 'Honesty', 'Other methods']);
+    expect(trees).toEqual(['Methods', 'Lenses', 'Honesty', 'Other methods']);
     expect(screen.getAllByRole('link', { name: 'Lenses' })).toHaveLength(1);
     const other = screen.getByRole('region', { name: 'Other methods' });
     expect([...other.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Probes', 'Monitors']);
@@ -62,7 +62,7 @@ describe('HomeMethodEvals', () => {
       />,
     );
     const trees = screen.getAllByRole('region').map((s) => s.getAttribute('aria-label'));
-    expect(trees).toEqual(['Safety Methods', 'Lenses', 'SAEs']);
+    expect(trees).toEqual(['Methods', 'Lenses', 'SAEs']);
     const tree = screen.getByRole('region', { name: 'Lenses' });
     const names = [...tree.querySelectorAll('a[href^="/evaluations/"]')].map((a) => a.textContent).filter(Boolean);
     expect([...new Set(names)]).toEqual(['READOUT', 'SWAP']);

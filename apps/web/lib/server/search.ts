@@ -1,5 +1,6 @@
 import { Prisma } from '#prisma';
 import { prisma } from '@/lib/db';
+import { SHOW_ORGS } from '@/lib/env';
 import { DOCUMENT_KINDS } from '@/lib/format';
 import { organizationPath } from '@/lib/organizations';
 import {
@@ -138,12 +139,15 @@ export async function searchSite(query: string): Promise<SearchResults> {
       WHERE e.visibility = 'public' AND ${e.where}
       ORDER BY ${e.order}, length(e."displayName"), e."displayName"
       LIMIT ${SEARCH_LIMIT}`,
-    prisma.$queryRaw<{ slug: string; displayName: string }[]>`
+    // With organizations hidden, search finds none.
+    SHOW_ORGS
+      ? prisma.$queryRaw<{ slug: string; displayName: string }[]>`
       SELECT o.slug, o."displayName"
       FROM organization o
       WHERE NOT o.hidden AND ${o.where}
       ORDER BY ${o.order}, length(o."displayName"), o."displayName"
-      LIMIT ${SEARCH_LIMIT}`,
+      LIMIT ${SEARCH_LIMIT}`
+      : [],
   ]);
 
   return {

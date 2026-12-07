@@ -10,12 +10,13 @@ import { SubscribeDialog } from '@/components/nav/subscribe-dialog';
 import { NewDot } from '@/components/tutorial-seen';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { SITE_NAME, TWITTER_URL } from '@/lib/env';
+import { SHOW_ORGS, SITE_NAME, TWITTER_URL } from '@/lib/env';
 import { LEGAL_EMAIL } from '@/lib/legal';
 import { TOP_LEVEL_ROUTES } from '@/lib/organizations';
 import { cn } from '@/lib/utils';
 import {
   Bell,
+  BookCheck,
   Bot,
   BuildingComplex,
   CircleHelp,
@@ -38,10 +39,18 @@ type Section = { href: string; label: string; short: string; icon: LucideIcon };
 type Dialog = 'subscribe';
 
 const MODELS: Section = { href: '/models', label: 'Models', short: 'Models', icon: Bot };
-const METHODS: Section = { href: '/methods', label: 'Safety Methods', short: 'Methods', icon: HardHat };
+const METHODS: Section = { href: '/methods', label: 'Methods', short: 'Methods', icon: HardHat };
+const EVALS: Section = { href: '/evaluations', label: 'Evaluations', short: 'Evals', icon: BookCheck };
 const ORGS: Section = { href: '/organizations', label: 'Organizations', short: 'Orgs', icon: BuildingComplex };
-const TABS: Section[] = [{ href: '/', label: 'Home', short: 'Home', icon: House }, MODELS, METHODS, ORGS];
-const MENU: Section[] = [MODELS, METHODS, ORGS];
+const MENU: Section[] = SHOW_ORGS ? [MODELS, METHODS, EVALS, ORGS] : [MODELS, METHODS, EVALS];
+// The dock has four tabs: Organizations when they show, else Evaluations. With organizations
+// hidden, an organization page has no tab (`sectionOf` still gives it Organizations).
+const TABS: Section[] = [
+  { href: '/', label: 'Home', short: 'Home', icon: House },
+  MODELS,
+  METHODS,
+  SHOW_ORGS ? ORGS : EVALS,
+];
 
 /** The section of a page: an organization page is in Organizations, and a model page in Models. */
 export function sectionOf(pathname: string) {
@@ -78,7 +87,11 @@ export function MobileNav({
   // A dialog from the menu opens after the menu closes. Two modals at one time block the page.
   const [next, setNext] = useState<Dialog | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const section = usePageSection(pathname) ?? sectionOf(pathname);
+  const pageSection = usePageSection(pathname);
+  // An eval's own pages are in Evaluations when the dock has that tab, as in the desktop navbar.
+  // Its runs and samples stay in the section of what it scores (`NavSection`).
+  const section =
+    !SHOW_ORGS && pathname.startsWith('/evaluations/') ? '/evaluations' : (pageSection ?? sectionOf(pathname));
   const active = (href: string) => section === href;
   const fromMenu = (d: Dialog) => {
     setNext(d);

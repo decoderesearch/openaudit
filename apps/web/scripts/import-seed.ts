@@ -27,6 +27,8 @@ import { newId } from '@/lib/ids';
 import { groupValue } from '@/lib/methods';
 import { LADDERS } from '@/lib/model-ladders';
 import { OWNER_ROUTES } from '@/lib/model-links';
+import { methodLeaders } from '@/lib/server/site-events';
+import { evalEvents, evalVersionKey, leaderChanges, methodEvents, recordSiteEvents } from '@/lib/site-events';
 import {
   MODEL_INCLUDE,
   commitmentFromRow,
@@ -246,9 +248,19 @@ function report<T>(p: Plan<T>, show: (r: T) => string) {
   for (const k of p.extra.slice(0, 3)) console.log(`  ? ${k}`);
 }
 
-/** What a published eval version must keep: all but its runner, change note, dataset license,
- * safety directions, score names and pass rules. */
-function fixedPart({ runner: _, changes: _c, metrics, scores, dataset, methodSetup, ...v }: EvalVersion) {
+/** What a published eval version must keep: all but its runner, change note, what's new, dataset
+ * license, safety directions, score names and pass rules. */
+function fixedPart({
+  runner: _,
+  changes: _c,
+  whatsNew: _w,
+  releasedDate: _r,
+  metrics,
+  scores,
+  dataset,
+  methodSetup,
+  ...v
+}: EvalVersion) {
   const { license: _l, ...data } = dataset ?? {};
   // The core subjects only rank the variants; they do not change the eval.
   const { coreSubjects: _core, ...setup } = methodSetup ?? {};
@@ -663,6 +675,9 @@ async function main() {
   }
   if (run('commitments')) await importCommitments(organizations);
 
+  // The #1 of each method eval before this run, for the Latest Updates leader events.
+  const leadersBefore = APPLY && (run('evals') || run('methods')) ? await methodLeaders() : null;
+
   // Eval suites and evals
   const suiteRows = (await prisma.evalSuite.findMany()).map(evalSuiteFromRow);
   const suiteBySlug = new Map(suiteRows.map((s) => [s.slug, s]));
@@ -737,7 +752,7 @@ async function main() {
       };
       if (old.status === 'published' && !isDeepStrictEqual(fixedPart(old), fixedPart(kept))) {
         throw new Error(
-          `Eval version ${v.id} is published; only its runner, change note, dataset license, safety directions, score and metric names, pass rules, core subjects, new scores, new metrics and a first dataset can change`,
+          `Eval version ${v.id} is published; only its runner, change note, what's new, release date, dataset license, safety directions, score and metric names, pass rules, core subjects, new scores, new metrics and a first dataset can change`,
         );
       }
     }
@@ -756,6 +771,28 @@ async function main() {
         const data = evalVersionToRow(v, publishedAtOf.get(v.id) ?? undefined);
         await prisma.evalVersion.update({ where: { id: v.id }, data });
       }
+    }
+    const events = evalEvents(pe.create, [...pv.create, ...pv.update], versionRows, evals, new Date());
+    console.log(`Latest Updates: ${events.length} eval events`);
+    for (const ev of events) {
+      if (ev.kind === 'new_eval_version' && !ev.summary)
+        console.warn(`  ! ${ev.key} has no whatsNew: write 1 or 2 sentences on what is new (ADD_AN_EVAL.md)`);
+    }
+    if (APPLY) await recordSiteEvents(prisma, events);
+    // A version's event shows its whatsNew, also when the text is added or changed later.
+    const texts = versions.flatMap((v) => {
+      const slug = evals.find((e) => e.id === v.evalId)?.slug;
+      return slug && v.whatsNew ? [{ key: evalVersionKey(slug, v.version), summary: v.whatsNew }] : [];
+    });
+    const stored = await prisma.siteEvent.findMany({
+      where: { key: { in: texts.map((t) => t.key) } },
+      select: { key: true, summary: true },
+    });
+    const retext = texts.filter((t) => stored.some((s) => s.key === t.key && s.summary !== t.summary));
+    console.log(`Latest Updates: ${retext.length} version texts to update`);
+    for (const t of retext.slice(0, 3)) console.log(`  ~ ${t.key}`);
+    if (APPLY) {
+      for (const t of retext) await prisma.siteEvent.update({ where: { key: t.key }, data: { summary: t.summary } });
     }
 
     // Measured results take the safety direction of their metric. An undeclared metric gets none.
@@ -834,6 +871,10 @@ async function main() {
     const known = new Set(run('evals') ? versions.map((v) => v.id) : versionRows.map((v) => v.id));
     const modelIds = new Map(models.map((m) => [m.name, m.id]));
     await importMethods(evals, versions, suites, known, (name) => modelIds.get(name));
+  }
+  if (leadersBefore) {
+    const n = await recordSiteEvents(prisma, leaderChanges(leadersBefore, await methodLeaders(), new Date()));
+    console.log(`Latest Updates: ${n} new method eval leaders`);
   }
 
   // System cards and their reported results
@@ -1187,6 +1228,8 @@ async function importMethods(
   report(pa, (a) => a.key);
   const pr = plan('Method results', results, oldResults, resultKey);
   report(pr, (r) => `${artifacts.find((a) => a.id === r.artifactId)?.key} ${r.metric} = ${r.value}`);
+  const events = methodEvents(pm.create, pvar.create, methods, new Date());
+  console.log(`Latest Updates: ${events.length} method events`);
   if (!APPLY) return;
 
   const missing = [...new Set(results.map((r) => r.evalVersionId))].filter((id) => !knownVersions.has(id));
@@ -1216,6 +1259,7 @@ async function importMethods(
     await prisma.methodResult.createMany({ data: pr.create.slice(i, i + 1000).map(methodResultToRow) });
   }
   for (const r of pr.update) await prisma.methodResult.update({ where: { id: r.id }, data: methodResultToRow(r) });
+  await recordSiteEvents(prisma, events);
 }
 
 /**

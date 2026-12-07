@@ -87,8 +87,15 @@ function useSiteKey(): string | null | undefined {
   return key;
 }
 
-/** One checkbox for "not an AI agent" and the promises, and a browser check. Only people get access. */
-export function AttestationForm({ onDone }: { onDone?: (a: Attestation) => void }) {
+/** One checkbox for "not an AI agent" and the promises, and a browser check. Only people get access.
+ * `onAgree`: on each click of the checkbox, with its new state. */
+export function AttestationForm({
+  onDone,
+  onAgree,
+}: {
+  onDone?: (a: Attestation) => void;
+  onAgree?: (agreed: boolean) => void;
+}) {
   const siteKey = useSiteKey();
   const [promised, setPromised] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -151,6 +158,7 @@ export function AttestationForm({ onDone }: { onDone?: (a: Attestation) => void 
             onChange={(e) => {
               setPromised(e.target.checked);
               if (e.target.checked) setUnagreed(false);
+              onAgree?.(e.target.checked);
             }}
           />
           <Check

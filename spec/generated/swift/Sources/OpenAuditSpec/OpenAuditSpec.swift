@@ -1817,6 +1817,11 @@ public struct EvalVersion: Codable, Equatable, Sendable {
     public let status: EvalVersionStatus
     /// The maintainer's name for it (`2.0`, `2026-02`). Unique per eval.
     public let version: String
+    /// What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new
+    /// metric, setting, item set or scoring change, and its effect on the scores if it has one.
+    /// Not that the eval was run again. The home page's Latest Updates shows it. Write it for
+    /// each version after the first.
+    public let whatsNew: String?
 
     public enum CodingKeys: String, CodingKey {
         case changes = "changes"
@@ -1831,9 +1836,10 @@ public struct EvalVersion: Codable, Equatable, Sendable {
         case scores = "scores"
         case status = "status"
         case version = "version"
+        case whatsNew = "whatsNew"
     }
 
-    public init(changes: String?, dataset: EvalDataset?, evalID: String, id: String, methodSetup: MethodEvalSetup?, metrics: [MetricDef], releasedDate: String?, runner: EvalRunner?, sampleTerms: SampleTerms?, scores: [ScoreDef], status: EvalVersionStatus, version: String) {
+    public init(changes: String?, dataset: EvalDataset?, evalID: String, id: String, methodSetup: MethodEvalSetup?, metrics: [MetricDef], releasedDate: String?, runner: EvalRunner?, sampleTerms: SampleTerms?, scores: [ScoreDef], status: EvalVersionStatus, version: String, whatsNew: String?) {
         self.changes = changes
         self.dataset = dataset
         self.evalID = evalID
@@ -1846,6 +1852,7 @@ public struct EvalVersion: Codable, Equatable, Sendable {
         self.scores = scores
         self.status = status
         self.version = version
+        self.whatsNew = whatsNew
     }
 }
 
@@ -1879,7 +1886,8 @@ public extension EvalVersion {
         sampleTerms: SampleTerms?? = nil,
         scores: [ScoreDef]? = nil,
         status: EvalVersionStatus? = nil,
-        version: String? = nil
+        version: String? = nil,
+        whatsNew: String?? = nil
     ) -> EvalVersion {
         return EvalVersion(
             changes: changes ?? self.changes,
@@ -1893,7 +1901,8 @@ public extension EvalVersion {
             sampleTerms: sampleTerms ?? self.sampleTerms,
             scores: scores ?? self.scores,
             status: status ?? self.status,
-            version: version ?? self.version
+            version: version ?? self.version,
+            whatsNew: whatsNew ?? self.whatsNew
         )
     }
 

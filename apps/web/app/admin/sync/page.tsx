@@ -80,7 +80,7 @@ export default async function AdminSyncPage() {
           </Link>
         }
         title="Sync to production"
-        description="Copies finished eval runs, OpenAudit versions and Deploymeter panels from this database to production. Ids stay the same, so transcripts in R2 stay valid. Research has its own review and push below. Other seed data does not sync here: use pnpm seed:import."
+        description="Copies finished eval runs, OpenAudit versions, Deploymeter panels and the home page's Latest Updates from this database to production. Ids stay the same, so transcripts in R2 stay valid. Research has its own review and push below. Other seed data does not sync here: use pnpm seed:import."
       />
       <Section title="Research to review">
         {researchError ? (

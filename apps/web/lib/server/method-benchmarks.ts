@@ -69,48 +69,21 @@ const byRank = <T extends { rank: number | null }>(xs: [string, T | null | undef
  * defaults; seeded evals the seed means at the default group; other evals the best median over
  * models, across methods (as on topic pages). By topic, then small families first.
  */
-export const methodBenchmarks = ttlCache(
-  async (): Promise<MethodBenchmark[]> => {
-    const slugs = (
-      await prisma.method.findMany({ where: LISTED_METHOD, orderBy: { displayName: 'asc' }, select: { slug: true } })
-    ).map((m) => m.slug);
-    const entries: Entry[] = [];
-    const done = new Set<string>();
-    for (const data of (await Promise.all(slugs.map((s) => getMethod(s)))).filter((d) => d != null)) {
-      const match = matchedSuite(data.evals)?.matched;
-      if (match) {
-        const view = scorecardView(data, {});
-        if (!view.base) continue;
-        for (const row of view.rows) {
-          const { eval: e, metric } = row.job;
-          const ranked = byRank([...row.cells]);
-          if (e.slug === match.eval || row.count < 2 || !ranked.length) continue;
-          done.add(e.slug);
-          entries.push({
-            topic: e.topics[0] ?? null,
-            family: groupOf(e),
-            bench: {
-              slug: e.slug,
-              label: benchName(e),
-              href: evalHref(e.slug),
-              metric: titleCase(metric.displayName),
-              ranked: ranked.map(([id, c]) =>
-                leader(
-                  data,
-                  id,
-                  metric,
-                  c.value,
-                  ranked.map(([, x]) => x.value),
-                ),
-              ),
-            },
-          });
-        }
-      }
-      for (const s of seededViews(data, {})) {
-        const { eval: e, metric } = s.job;
-        const ranked = byRank(s.rows.map((r) => [r.variant.id, r.cells.get(metric.key)]));
-        if (!ranked.length) continue;
+export async function loadMethodBenchmarks(): Promise<MethodBenchmark[]> {
+  const slugs = (
+    await prisma.method.findMany({ where: LISTED_METHOD, orderBy: { displayName: 'asc' }, select: { slug: true } })
+  ).map((m) => m.slug);
+  const entries: Entry[] = [];
+  const done = new Set<string>();
+  for (const data of (await Promise.all(slugs.map((s) => getMethod(s)))).filter((d) => d != null)) {
+    const match = matchedSuite(data.evals)?.matched;
+    if (match) {
+      const view = scorecardView(data, {});
+      if (!view.base) continue;
+      for (const row of view.rows) {
+        const { eval: e, metric } = row.job;
+        const ranked = byRank([...row.cells]);
+        if (e.slug === match.eval || row.count < 2 || !ranked.length) continue;
         done.add(e.slug);
         entries.push({
           topic: e.topics[0] ?? null,
@@ -125,56 +98,82 @@ export const methodBenchmarks = ttlCache(
                 data,
                 id,
                 metric,
-                c.mean,
-                ranked.map(([, x]) => x.mean),
+                c.value,
+                ranked.map(([, x]) => x.value),
               ),
             ),
           },
         });
       }
     }
-    const evals = await prisma.eval.findMany({ where: { visibility: 'public', subjects: { has: 'method' } } });
-    for (const e of evals.map(evalFromRow).filter((x) => !done.has(x.slug))) {
-      const board = await toolEval(e);
-      const metric = board.metric;
-      const ranked = board.medians.filter((m) => !m.variant.baseline);
-      if (!ranked.length || !metric) continue;
+    for (const s of seededViews(data, {})) {
+      const { eval: e, metric } = s.job;
+      const ranked = byRank(s.rows.map((r) => [r.variant.id, r.cells.get(metric.key)]));
+      if (!ranked.length) continue;
+      done.add(e.slug);
       entries.push({
-        topic: e.facets.topics[0] ?? null,
+        topic: e.topics[0] ?? null,
         family: groupOf(e),
         bench: {
           slug: e.slug,
           label: benchName(e),
           href: evalHref(e.slug),
           metric: titleCase(metric.displayName),
-          ranked: ranked.map((m) => ({
-            label: m.variant.displayName,
-            href: variantPath(m.variant.method.slug, m.variant.slug),
-            score: m.median.toFixed(3),
-            bar: bar(
+          ranked: ranked.map(([id, c]) =>
+            leader(
+              data,
+              id,
               metric,
-              m.median,
-              ranked.map((x) => x.median),
+              c.mean,
+              ranked.map(([, x]) => x.mean),
             ),
-          })),
+          ),
         },
       });
     }
-    const topics = [...(Object.keys(TOPIC_LABELS) as Topic[]), null];
-    return topics.flatMap((topic) => {
-      const mine = entries.filter((x) => x.topic === topic);
-      const size = (x: Entry) => mine.filter((y) => x.family && y.family === x.family).length;
-      // Small families first, and the evals of one family together.
-      return mine
-        .sort(
-          (a, b) =>
-            size(a) - size(b) ||
-            (a.family ?? a.bench.label).localeCompare(b.family ?? b.bench.label) ||
-            a.bench.label.localeCompare(b.bench.label),
-        )
-        .map((x) => ({ ...x.bench, topic: topic && TOPIC_LABELS[topic] }));
+  }
+  const evals = await prisma.eval.findMany({ where: { visibility: 'public', subjects: { has: 'method' } } });
+  for (const e of evals.map(evalFromRow).filter((x) => !done.has(x.slug))) {
+    const board = await toolEval(e);
+    const metric = board.metric;
+    const ranked = board.medians.filter((m) => !m.variant.baseline);
+    if (!ranked.length || !metric) continue;
+    entries.push({
+      topic: e.facets.topics[0] ?? null,
+      family: groupOf(e),
+      bench: {
+        slug: e.slug,
+        label: benchName(e),
+        href: evalHref(e.slug),
+        metric: titleCase(metric.displayName),
+        ranked: ranked.map((m) => ({
+          label: m.variant.displayName,
+          href: variantPath(m.variant.method.slug, m.variant.slug),
+          score: m.median.toFixed(3),
+          bar: bar(
+            metric,
+            m.median,
+            ranked.map((x) => x.median),
+          ),
+        })),
+      },
     });
-  },
-  300_000,
-  'method-benchmarks',
-);
+  }
+  const topics = [...(Object.keys(TOPIC_LABELS) as Topic[]), null];
+  return topics.flatMap((topic) => {
+    const mine = entries.filter((x) => x.topic === topic);
+    const size = (x: Entry) => mine.filter((y) => x.family && y.family === x.family).length;
+    // Small families first, and the evals of one family together.
+    return mine
+      .sort(
+        (a, b) =>
+          size(a) - size(b) ||
+          (a.family ?? a.bench.label).localeCompare(b.family ?? b.bench.label) ||
+          a.bench.label.localeCompare(b.bench.label),
+      )
+      .map((x) => ({ ...x.bench, topic: topic && TOPIC_LABELS[topic] }));
+  });
+}
+
+/** `loadMethodBenchmarks`, cached. */
+export const methodBenchmarks = ttlCache(loadMethodBenchmarks, 300_000, 'method-benchmarks');

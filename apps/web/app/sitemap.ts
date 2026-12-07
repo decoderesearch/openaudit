@@ -1,6 +1,6 @@
 import { commitmentPath } from '@/lib/commitments';
 import { prisma } from '@/lib/db';
-import { NEXT_PUBLIC_URL } from '@/lib/env';
+import { NEXT_PUBLIC_URL, SHOW_ORGS } from '@/lib/env';
 import { methodPath, suitePath, variantPath } from '@/lib/methods';
 import { organizationPath } from '@/lib/organizations';
 import { LISTED_METHOD, modelPath, SHOWN_MODEL, SHOWN_ORG } from '@/lib/server/catalog';
@@ -13,8 +13,7 @@ export const dynamic = 'force-dynamic';
 const PAGES = [
   '/',
   '/models',
-  '/organizations',
-  '/organizations/commitments',
+  ...(SHOW_ORGS ? ['/organizations', '/organizations/commitments'] : []),
   '/methods',
   '/topics',
   '/evaluations/known-errors',
@@ -26,19 +25,20 @@ const PAGES = [
   '/privacy',
 ];
 
-/** The pages that the public sees. Run, attempt and sample pages are noindex, so they are not here. */
+/** The pages that the public sees. Run, attempt and sample pages are noindex, so they are not here.
+ * With organizations hidden, their pages and commitments are left out (they stay indexable). */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const PUBLIC = { visibility: 'public' };
   const [models, orgs, evals, methods, suites, commitments] = await Promise.all([
     prisma.model.findMany({ where: SHOWN_MODEL, select: { name: true, updatedAt: true } }),
-    prisma.organization.findMany({ where: SHOWN_ORG, select: { slug: true, updatedAt: true } }),
+    SHOW_ORGS ? prisma.organization.findMany({ where: SHOWN_ORG, select: { slug: true, updatedAt: true } }) : [],
     prisma.eval.findMany({ where: PUBLIC, select: { slug: true, updatedAt: true } }),
     prisma.method.findMany({
       where: LISTED_METHOD,
       select: { slug: true, updatedAt: true, variants: { where: PUBLIC, select: { slug: true, updatedAt: true } } },
     }),
     prisma.evalSuite.findMany({ where: { evals: { some: PUBLIC } }, select: { slug: true, updatedAt: true } }),
-    prisma.commitment.findMany({ select: { slug: true, updatedAt: true } }),
+    SHOW_ORGS ? prisma.commitment.findMany({ select: { slug: true, updatedAt: true } }) : [],
   ]);
   const topics = (Object.keys(TOPIC_LABELS) as Topic[]).filter((t) => !HIDDEN_TOPICS.includes(t));
   const entry = (path: string, lastModified?: Date) => ({ url: `${NEXT_PUBLIC_URL}${path}`, lastModified });

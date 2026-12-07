@@ -43,6 +43,16 @@ describe('AttestationForm', () => {
     expect(screen.getByRole('button', { name: 'Confirming…' })).toBeDisabled();
   });
 
+  it('tells onAgree each time the box is checked or unchecked', async () => {
+    const onAgree = vi.fn();
+    render(<AttestationForm onAgree={onAgree} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onAgree.mock.calls).toEqual([[true], [false]]);
+    expect(posts()).toBe(0);
+  });
+
   it('shows the error and lets the reader try again when the server refuses', async () => {
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
       init?.method === 'POST'

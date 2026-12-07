@@ -69,7 +69,8 @@ export function OrgList({
       inset
       cards
       chain
-      wheelFrom={home ? 'gaps' : 'left'}
+      // On the home page, the Methods column has the gap before it.
+      wheelFrom={home ? 'gapAfter' : 'left'}
       hideEnd
       headClassName={headClassName}
       boxClassName={boxClassName}

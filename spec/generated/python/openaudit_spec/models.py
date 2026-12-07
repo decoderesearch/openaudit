@@ -3162,6 +3162,10 @@ class EvalVersion(SpecModel):
     """
     What changed from the version before, in Markdown.
     """
+    whatsNew: Annotated[str | None, Field(max_length=400, min_length=1)] = None
+    """
+    What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Not that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first.
+    """
     dataset: EvalDataset | None = None
     """
     Left out for `lab_internal` evals.

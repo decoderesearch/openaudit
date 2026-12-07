@@ -1,4 +1,5 @@
 import { MobileNav, sectionOf } from '@/components/nav/mobile-nav';
+import { SHOW_ORGS } from '@/lib/env';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -20,6 +21,15 @@ describe('sectionOf', () => {
     expect(sectionOf('/openai/gpt-6-luna')).toBe('/models');
     expect(sectionOf('/openai/gpt-6-luna/system-card')).toBe('/models');
     expect(sectionOf('/settings')).toBe('/settings');
+  });
+});
+
+describe('Sections', () => {
+  it('shows the Orgs tab when organizations show, else the Evals tab', () => {
+    render(<MobileNav account={null} signedIn={false} />);
+    const tabs = screen.getByRole('navigation', { name: 'Sections' }).textContent;
+    expect(tabs?.includes('Orgs')).toBe(SHOW_ORGS);
+    expect(tabs?.includes('Evals')).toBe(!SHOW_ORGS);
   });
 });
 

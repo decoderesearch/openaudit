@@ -1,0 +1,177 @@
+import { describe, expect, it, vi } from 'vitest';
+
+const db = vi.hoisted(() => ({
+  siteEvent: { findMany: vi.fn() },
+  model: { findMany: vi.fn() },
+  eval: { findMany: vi.fn() },
+  method: { findMany: vi.fn() },
+  $queryRaw: vi.fn(),
+}));
+vi.mock('@/lib/db', () => ({ prisma: db }));
+vi.mock('@/lib/server/ttl-cache', () => ({ ttlCache: (load: () => unknown) => load }));
+const bench = (slug: string, hrefs: string[]) => ({
+  slug,
+  label: slug.toUpperCase(),
+  href: `/evaluations/${slug}`,
+  topic: null,
+  metric: 'AUROC',
+  ranked: hrefs.map((href, i) => ({ label: href, href, score: `0.${9 - i}`, bar: null })),
+});
+vi.mock('@/lib/server/method-benchmarks', () => ({
+  loadMethodBenchmarks: vi.fn(),
+  methodBenchmarks: vi.fn(async () => [
+    bench('b1', ['/methods/probes/x', '/methods/probes/dyl']),
+    bench('b2', ['/methods/probes/dyl', '/methods/probes/x']),
+    bench('b3', ['/methods/probes/dyl', '/methods/probes/z']),
+    bench('solo', ['/methods/probes/dyl']),
+  ]),
+}));
+
+const { siteFeedPage } = await import('./site-events');
+
+let n = 0;
+const event = (kind: string, refs: Record<string, string>, data: object = {}, at = '2026-11-03T10:00:00Z') => ({
+  id: `id${++n}`,
+  kind,
+  occurredAt: new Date(at),
+  modelKey: null,
+  evalSlug: null,
+  evalVersion: null,
+  methodSlug: null,
+  variantSlug: null,
+  title: 'stored title',
+  summary: null as string | null,
+  data,
+  ...refs,
+});
+
+/** The rows that the public sees: a model, an eval and a method with one public variant. */
+function rows(events: ReturnType<typeof event>[]) {
+  db.siteEvent.findMany.mockResolvedValue(events);
+  db.model.findMany.mockResolvedValue([{ source: 'hf', name: 'org/model', displayName: 'Model' }]);
+  db.eval.findMany.mockResolvedValue([
+    { slug: 'ev', displayName: 'Eval', summary: 'An eval.', subjects: ['model'] },
+    { slug: 'b1', displayName: 'B1', summary: null, subjects: ['method'] },
+    { slug: 'mx', displayName: 'MX', summary: null, subjects: ['method'] },
+  ]);
+  // Each version of `ev` has a run, at the events' time.
+  db.$queryRaw.mockResolvedValue(
+    ['1', '2', '3'].map((version) => ({ slug: 'ev', version, first: new Date('2026-11-03T10:00:00Z') })),
+  );
+  db.method.findMany.mockResolvedValue([
+    {
+      slug: 'probes',
+      displayName: 'Probes',
+      tagline: 'Read activations.',
+      summary: 'Long.',
+      variants: [
+        { slug: 'x', displayName: 'X', summary: null },
+        { slug: 'dyl', displayName: 'DYL', summary: null },
+      ],
+    },
+  ]);
+}
+
+describe('siteFeedPage', () => {
+  it('builds each kind with names and links from the rows now', async () => {
+    rows([
+      event('model_audited', { modelKey: 'hf|org/model' }),
+      event('new_eval', { evalSlug: 'ev' }),
+      event('new_eval_version', { evalSlug: 'ev', evalVersion: '2' }, { changes: 'Adds **more** [samples](/x).' }),
+      {
+        ...event('new_eval_version', { evalSlug: 'ev', evalVersion: '3' }, { changes: 'New runs.' }),
+        summary: 'A new metric.',
+      },
+      event(
+        'new_method',
+        { methodSlug: 'probes' },
+        { variants: [{ slug: 'x' }, { slug: 'dyl' }, { slug: 'private-one' }] },
+      ),
+      event('new_variant', { methodSlug: 'probes', variantSlug: 'dyl' }),
+      event(
+        'new_leader',
+        { evalSlug: 'ev' },
+        {
+          metric: 'AUROC',
+          old: { label: 'A', href: '/a', score: '0.8' },
+          new: { label: 'B', href: '/b', score: '0.9' },
+        },
+      ),
+    ]);
+    const { entries, more } = await siteFeedPage(0);
+    expect(more).toBe(false);
+    expect(entries).toMatchObject([
+      { kind: 'model_audited', title: 'Model', href: '/org/model', date: '2026-11-03' },
+      { kind: 'new_eval', title: 'Eval', eval: 'ev', href: '/evaluations/ev', text: 'An eval.' },
+      { kind: 'new_eval_version', version: '2', text: 'Adds more samples.' },
+      { kind: 'new_eval_version', version: '3', text: 'A new metric.' },
+      {
+        kind: 'new_method',
+        href: '/methods/probes',
+        text: 'Read activations.',
+        // Both have a gold; DYL has more medals, so it comes first.
+        variants: [
+          { label: 'DYL', href: '/methods/probes/dyl', medals: [1, 1, 2] },
+          { label: 'X', href: '/methods/probes/x', medals: [1, 2] },
+        ],
+      },
+      {
+        kind: 'new_variant',
+        title: 'DYL',
+        method: { label: 'Probes', href: '/methods/probes' },
+        results: [
+          { slug: 'b2', label: 'B2', place: 1, of: 2, score: '0.9' },
+          { slug: 'b3', label: 'B3', place: 1, of: 2, score: '0.9' },
+          { slug: 'b1', label: 'B1', place: 2, of: 2, score: '0.8' },
+        ],
+      },
+      { kind: 'new_leader', metric: 'AUROC', new: { label: 'B' }, old: { label: 'A' } },
+    ]);
+  });
+
+  it('leaves out events whose model, eval, method or variant the public does not see', async () => {
+    rows([
+      event('model_audited', { modelKey: 'hf|org/hidden' }),
+      event('new_eval', { evalSlug: 'unlisted' }),
+      event('new_method', { methodSlug: 'unlisted' }),
+      event('new_variant', { methodSlug: 'probes', variantSlug: 'private-one' }),
+      event('new_eval', { evalSlug: 'ev' }),
+    ]);
+    const { entries } = await siteFeedPage(0);
+    expect(entries.map((e) => e.kind)).toEqual(['new_eval']);
+    expect(db.siteEvent.findMany.mock.calls.at(-1)![0].where.hidden).toBe(false);
+  });
+
+  it('shows a new eval or version from its first run, and a method eval once it ranks a variant', async () => {
+    rows([
+      event('new_eval_version', { evalSlug: 'ev', evalVersion: '9' }, {}, '2026-11-05T00:00:00Z'),
+      event('new_eval', { evalSlug: 'ev' }, {}, '2026-11-04T00:00:00Z'),
+      event('new_eval', { evalSlug: 'b1' }, {}, '2026-11-02T00:00:00Z'),
+      event('new_eval', { evalSlug: 'mx' }, {}, '2026-11-02T00:00:00Z'),
+      event('new_eval_version', { evalSlug: 'mx', evalVersion: '2' }, {}, '2026-11-02T00:00:00Z'),
+      event('model_audited', { modelKey: 'hf|org/model' }, {}, '2026-11-01T00:00:00Z'),
+    ]);
+    db.$queryRaw.mockResolvedValue([
+      { slug: 'ev', version: '1', first: new Date('2026-10-20T00:00:00Z') },
+      { slug: 'ev', version: '2', first: new Date('2026-10-10T00:00:00Z') },
+      { slug: 'mx', version: '2', first: new Date('2026-10-30T00:00:00Z') },
+    ]);
+    const { entries } = await siteFeedPage(0);
+    // Version 9 has no run; `ev` shows at its first run (of version 2), after the model. `mx` ranks
+    // no variant, but its version 2 has a run, and so has the eval.
+    expect(entries.map((e) => [e.kind, e.title, e.date])).toEqual([
+      ['new_eval', 'B1', '2026-11-02'],
+      ['model_audited', 'Model', '2026-11-01'],
+      ['new_eval', 'MX', '2026-10-30'],
+      ['new_eval_version', 'MX', '2026-10-30'],
+      ['new_eval', 'Eval', '2026-10-10'],
+    ]);
+  });
+
+  it('gives pages of `size` from `offset`', async () => {
+    rows(Array.from({ length: 5 }, () => event('new_eval', { evalSlug: 'ev' })));
+    const first = await siteFeedPage(0, 2);
+    const last = await siteFeedPage(4, 2);
+    expect([first.entries.length, first.more, last.entries.length, last.more]).toEqual([2, true, 1, false]);
+  });
+});

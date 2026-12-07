@@ -3,7 +3,8 @@ import { SEARCH_MAX_CHARS } from '@/lib/search';
 import { allow, tooMany } from '@/lib/server/limits';
 import { searchSite } from '@/lib/server/search';
 
-// The navbar search. Public catalog data only: models, public evals and organizations.
+// The navbar search. Public catalog data only: models, public evals and organizations (none while
+// `SHOW_ORGS` is off).
 
 export async function GET(request: Request) {
   if (!(await allow('general', 'search', clientIp(request.headers)))) return tooMany();

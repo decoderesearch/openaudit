@@ -7,6 +7,7 @@ import pg from 'pg';
 // stay valid. Model, eval, version, sample and user ids differ between the databases; they map by
 // natural key; a linked sample that production does not have is copied. Dev card versions and
 // panels sync over production's own only with higher numbers. Human Deploymeter reviews do not sync.
+// The home page's Latest Updates events (`site_event`) copy by key, with their ids.
 
 const BATCH = 2000;
 const UNFINISHED = new Set(['requested', 'queued', 'running', 'importing']);
@@ -548,6 +549,7 @@ export type SyncResult = {
   packets: number;
   reviews: number;
   issues: number;
+  events: number;
 };
 
 /**
@@ -640,6 +642,7 @@ async function write(dev: Db, prod: Db, p: Plan, issues = true, sampleSettings =
     packets: 0,
     reviews: 0,
     issues: 0,
+    events: 0,
   };
 
   if (runIds.length) {
@@ -791,8 +794,38 @@ async function write(dev: Db, prod: Db, p: Plan, issues = true, sampleSettings =
       params: panels,
     });
   }
-  if (issues) out.issues = await syncIssues(dev, prod, sample);
+  if (issues) {
+    out.issues = await syncIssues(dev, prod, sample);
+    out.events = await syncEvents(dev, prod);
+  }
   return out;
+}
+
+/**
+ * Copies the Latest Updates events that production does not have (by key; the id stays), and sets
+ * `hidden` and `summary` of the ones it has to dev's, so a hide or a new text on dev shows on
+ * production. Refs are natural keys, so nothing maps. Nothing when production has no `site_event` yet.
+ */
+async function syncEvents(dev: Db, prod: Db): Promise<number> {
+  const { rows: has } = await prod.query<{ ok: boolean }>(`SELECT to_regclass('public.site_event') IS NOT NULL AS ok`);
+  if (!has[0].ok) return 0;
+  const { rows } = await dev.query<{ j: string }>(`SELECT row_to_json(t)::text AS j FROM site_event t ORDER BY id`);
+  if (!rows.length) return 0;
+  const cols = await columns(prod, 'site_event');
+  const json = `[${rows.map((r) => r.j).join(',')}]`;
+  const res = await prod.query(
+    `INSERT INTO site_event (${cols.map(q).join(', ')})
+     SELECT ${cols.map((c) => `s.${q(c)}`).join(', ')} FROM json_populate_recordset(NULL::site_event, $1::json) s
+     ON CONFLICT DO NOTHING`,
+    [json],
+  );
+  await prod.query(
+    `UPDATE site_event p SET hidden = s.hidden, summary = s.summary
+     FROM json_populate_recordset(NULL::site_event, $1::json) s
+     WHERE p.key = s.key AND (p.hidden, p.summary) IS DISTINCT FROM (s.hidden, s.summary)`,
+    [json],
+  );
+  return res.rowCount ?? 0;
 }
 
 /**

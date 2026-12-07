@@ -1,11 +1,13 @@
-import { SITE_TAGLINE } from '@/lib/env';
+import { SHOW_ORGS, SITE_TAGLINE } from '@/lib/env';
 import { ogFonts } from '@/lib/og/fonts';
 import { Brand, C, OG_BACKGROUND, OG_OPTIONS, OG_SIZE, OG_TYPE } from '@/lib/og/parts';
 import { methodEvalRows, runnableModelEvalCount } from '@/lib/server/eval-list-rows';
 import { homeCounts } from '@/lib/server/home-counts';
 import { ImageResponse } from 'next/og';
 
-export const alt = 'OpenAudit: its models, safety methods, organizations and their evaluations';
+export const alt = SHOW_ORGS
+  ? 'OpenAudit: its models, safety methods, organizations and their evaluations'
+  : 'OpenAudit: its models, safety methods and their evaluations';
 export const size = OG_SIZE;
 export const contentType = OG_TYPE;
 // Not made at build time: the counts change.
@@ -13,8 +15,9 @@ export const dynamic = 'force-dynamic';
 
 const WIDTH = 1080;
 
-/** The site's share image, and the default of each page with no image of its own: the six counts
- * of the home page's columns, each column's two counts one above the other. */
+/** The site's share image, and the default of each page with no image of its own: the counts of
+ * the home page's columns (six, or four with organizations hidden), each column's two counts one
+ * above the other. */
 export default async function Image() {
   const [counts, modelEvals, methodEvals, fonts] = await Promise.all([
     homeCounts().catch(() => null),
@@ -30,13 +33,17 @@ export default async function Image() {
       [modelEvals, 'Model Evaluations'],
     ],
     [
-      [counts?.methods, 'Safety Methods'],
+      [counts?.methods, 'Methods'],
       [methodEvals, 'Method Evaluations'],
     ],
-    [
-      [counts?.organizations, 'Organizations'],
-      [counts?.commitments, 'Safety Commitments'],
-    ],
+    ...(SHOW_ORGS
+      ? [
+          [
+            [counts?.organizations, 'Organizations'],
+            [counts?.commitments, 'Safety Commitments'],
+          ] as [number | null | undefined, string][],
+        ]
+      : []),
   ];
   return new ImageResponse(
     <div

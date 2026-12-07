@@ -345,6 +345,7 @@ export function evalVersionToRow(v: EvalVersion, publishedAt = new Date()): Pris
     publishedAt: v.status === 'published' ? publishedAt : null,
     releasedDate: v.releasedDate ?? null,
     changes: v.changes ?? null,
+    whatsNew: v.whatsNew ?? null,
     dataset: v.dataset ? toJson(v.dataset) : Prisma.DbNull,
     scores: toJson(v.scores),
     metrics: toJson(v.metrics),
@@ -365,6 +366,7 @@ export function evalVersionFromRow(r: EvalVersionRow): EvalVersion {
     ...present({
       releasedDate: r.releasedDate,
       changes: r.changes,
+      whatsNew: r.whatsNew,
       dataset: r.dataset === null ? null : fromJson<EvalDataset>(r.dataset),
       runner: r.runner === null ? null : fromJson<EvalRunner>(r.runner),
       sampleTerms: r.sampleTerms === null ? null : fromJson<SampleTerms>(r.sampleTerms),

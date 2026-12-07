@@ -42,19 +42,19 @@ function boxOf(el: Element | null): DOMRect | undefined {
 }
 
 /** True when `x` is in the gap between `el` and the element before or after it. */
-function inGap(el: Element, x: number) {
+function inGap(el: Element, x: number, onlyAfter = false) {
   const r = el.getBoundingClientRect();
-  const before = boxOf(beside(el, false));
+  const before = onlyAfter ? null : boxOf(beside(el, false));
   const after = boxOf(beside(el, true));
   return (!!before && x >= before.right && x < r.left) || (!!after && x > r.right && x <= after.left);
 }
 
 /** When `side` is set and the screen is `lg` or wider: a wheel to that side of `area`, in its
- * height, scrolls `box`. `gaps`: in the gaps between `area` and the elements beside it. `over`: on
+ * height, scrolls `box`. `gaps`: in the gaps between `area` and the elements beside it. `gapAfter`: only in the gap after it. `over`: on
  * `area` (outside `box`) or left of it. When `box` cannot scroll that way, or the wheel is on a
- * box with its own wheel (`OWN_WHEEL`), the page gets it. */
+ * box with its own wheel (`OWN_WHEEL`), the page gets it; on another feed's list, that list does. */
 export function useWheelFromSide(
-  side: 'left' | 'right' | 'gaps' | 'over' | undefined,
+  side: 'left' | 'right' | 'gaps' | 'gapAfter' | 'over' | undefined,
   area: RefObject<HTMLElement | null>,
   box: RefObject<HTMLElement | null>,
 ) {
@@ -66,8 +66,8 @@ export function useWheelFromSide(
       if (!a || !b || !wide.matches || e.ctrlKey || !e.deltaY) return;
       const r = a.getBoundingClientRect();
       const beside =
-        side === 'gaps'
-          ? inGap(a, e.clientX)
+        side === 'gaps' || side === 'gapAfter'
+          ? inGap(a, e.clientX, side === 'gapAfter')
           : side === 'left'
             ? e.clientX < r.left
             : side === 'over'
@@ -75,7 +75,8 @@ export function useWheelFromSide(
               : e.clientX > r.right;
       if (!beside || e.clientY < r.top || e.clientY > r.bottom) return;
       const t = e.target instanceof Element ? e.target : null;
-      if (t?.closest(OWN_WHEEL) || (t && b.contains(t))) return;
+      // On a box of its own (this one, or another feed's list), the wheel scrolls that box.
+      if (t?.closest(OWN_WHEEL) || t?.closest('[data-feed-list]') || (t && b.contains(t))) return;
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? b.clientHeight : 1);
       const room = dy > 0 ? b.scrollHeight - b.clientHeight - b.scrollTop : b.scrollTop;
       if (room < 1) return;
@@ -123,7 +124,7 @@ export function InfiniteFeed<T extends { key: string }>({
   /** At the end of the box's scroll, the page scrolls on. */
   chain?: boolean;
   /** On a wide screen, the mouse wheel beside the box (see `useWheelFromSide`) scrolls the box. */
-  wheelFrom?: 'left' | 'right' | 'gaps';
+  wheelFrom?: 'left' | 'right' | 'gaps' | 'gapAfter';
   /** The title in the box, at its top left: small, bold and uppercase. */
   inset?: boolean;
   /** With `inset`: at the top left in place of the title, which must then hold the title. */

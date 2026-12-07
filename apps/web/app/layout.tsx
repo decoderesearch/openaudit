@@ -10,6 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   ASK_ENABLED,
   NEXT_PUBLIC_URL,
+  SHOW_ORGS,
   SITE_NAME,
   SITE_TAGLINE,
   TURNSTILE_ENABLED,
@@ -33,7 +34,9 @@ export const viewport: Viewport = {
   themeColor: '#ffffff',
 };
 
-const DESCRIPTION = 'Independent evaluations of AI models, safety methods, and organizations.';
+const DESCRIPTION = SHOW_ORGS
+  ? 'Independent evaluations of AI models, safety methods, and organizations.'
+  : 'Independent evaluations of AI models and safety methods.';
 
 export const metadata: Metadata = {
   title: { template: `%s | ${SITE_NAME}`, default: `${SITE_NAME}: ${SITE_TAGLINE}` },

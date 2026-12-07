@@ -1,6 +1,7 @@
 // The Submit form in the navbar: submission types, limits and the input check. The client and
 // /api/report use the same rules.
 
+import { SHOW_ORGS } from '@/lib/env';
 import { parseEmail } from '@/lib/updates';
 
 /** `needsEmail`: we reply by email, so the sender must give an address. `about`: what the type is. */
@@ -33,7 +34,9 @@ export const REPORT_TYPES = [
     id: 'other',
     label: 'Other',
     needsEmail: false,
-    about: 'A commitment, a correction, feedback, a question or anything else.',
+    about: SHOW_ORGS
+      ? 'A commitment, a correction, feedback, a question or anything else.'
+      : 'A correction, feedback, a question or anything else.',
     placeholder: 'Your message.',
   },
 ] as const;
@@ -66,7 +69,7 @@ export const SUBMISSION_FIELDS: Record<ReportType, readonly SubmissionField[]> =
       kind: 'select',
       options: [
         { id: 'models', label: 'Models' },
-        { id: 'methods', label: 'Safety methods' },
+        { id: 'methods', label: 'Methods' },
         { id: 'both', label: 'Both' },
       ],
     },
