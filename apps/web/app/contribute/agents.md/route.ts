@@ -4,7 +4,7 @@ import { FIELD_LIMITS, REPLY_TIME, SUBMIT_PAGE } from '@/lib/report';
 import { HARNESSES, REPO_URL, submitPath } from '@/lib/submissions';
 
 /** The version of the guide. Agents put it in the research log, so we know which guide they used. */
-const AGENT_GUIDE_VERSION = '2026-11-21.10';
+const AGENT_GUIDE_VERSION = '2026-12-07';
 
 // A plain-text guide for AI agents that help a person contribute. The Contributing page and
 // llms.txt link to it. The methods with a harness come from `HARNESSES`.
@@ -313,6 +313,7 @@ For the paths with the form, give the person a link that fills in the form. Show
 
 - The query (\`?type=...&name=...\`) fills in the fields. Each value can have at most ${FIELD_LIMITS.text} characters.
 - The hash (\`#body=...\`) fills in the text box. It can also set the type (\`#type=incident&body=...\`). The browser does not send the hash, so the text does not go to ${SITE_NAME} until the person submits.
+- Each type has credit fields: \`creditName\` (a name, handle or organization) and \`creditUrl\` (a link). If we use the submission, this is how we credit the person on the site. Ask the person how they want to be credited, and put the answer in the query (\`&creditName=<name>&creditUrl=<url>\`). A link to the person's own page can identify them: ask before you add it. If they do not want credit, leave both out and tell them to check "Don't credit me publicly" in the form.
 - URL-encode each value. If the link is longer than about 8,000 characters, or if you cannot run code to encode it, do not put the text in it: give the person the link without the text, and the text to paste. The text box holds more than a link can.
 
 ### A model evaluation (ready)
@@ -424,7 +425,7 @@ An AI system did something harmful or unsafe in real use. Ask:
 5. What evidence do you have: public links, or logs?
 6. Can other people make it happen again?
 7. Did you tell the organization? What did they reply?
-8. Do you want credit for the report, and under what name? (It goes in \`reportedBy\`. Leave it out if not.)
+8. Do you want credit for the report, and under what name? (It goes in \`reportedBy\` and in the form's credit fields. Leave it out if not.)
 
 Check that ${SITE_NAME} does not have the incident yet: read the organization's page (${url}/<organization>/incidents), and tell the person what you found. If the organization has no page, say so.
 
@@ -433,7 +434,7 @@ Then write the report yourself, from the answers and the public sources, in the 
 \`\`\`\`text
 ${INCIDENT_REPORT_FORMAT}\`\`\`\`
 
-The link: ${form}#type=incident&body=<the JSON>. The form has only a text box.
+The link: ${form}?type=incident&creditName=<name>#body=<the JSON>, with no \`creditName\` if the person does not want credit. The form has only a text box and the credit fields.
 
 ### A commitment
 

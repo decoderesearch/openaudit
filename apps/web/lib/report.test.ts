@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { parseReport, REPORT_LIMITS, REPORT_TYPES, shownFields, submissionRef } from './report';
+import {
+  creditOf,
+  creditText,
+  parseReport,
+  presetFromQuery,
+  REPORT_LIMITS,
+  REPORT_TYPES,
+  shownFields,
+  submissionRef,
+} from './report';
 
 describe('parseReport', () => {
   it('has the types in order, with Incident first', () => {
@@ -65,7 +74,10 @@ describe('parseReport', () => {
 
   it('refuses a select value that is not an option, and a link that is not http', () => {
     const base = { type: 'evaluation', body: 'x', email: 'a@b.co' };
-    expect(parseReport({ ...base, fields: { tests: 'cats' } })).toMatchObject({ ok: false, error: /What It Evaluates/ });
+    expect(parseReport({ ...base, fields: { tests: 'cats' } })).toMatchObject({
+      ok: false,
+      error: /What It Evaluates/,
+    });
     expect(parseReport({ ...base, fields: { link: 'javascript:alert(1)' } })).toMatchObject({
       ok: false,
       error: /https/,
@@ -88,7 +100,62 @@ describe('shownFields and submissionRef', () => {
       { label: 'Name', value: 'X' },
       { label: 'Access', value: 'Private' },
       { label: 'You can run it on your side and keep the private parts private', value: 'Yes' },
+      { label: 'Credit', value: 'Not given' },
     ]);
     expect(submissionRef(42)).toBe('SUB-42');
+  });
+});
+
+describe('credit fields', () => {
+  const base = { body: 'x', email: 'a@b.co' };
+
+  it('keeps the credit name and link on every type', () => {
+    for (const t of REPORT_TYPES) {
+      const r = parseReport({
+        ...base,
+        type: t.id,
+        fields: { creditName: ' Jane Doe ', creditUrl: 'https://jane.example' },
+      });
+      expect(r.ok && r.report.fields).toEqual({ creditName: 'Jane Doe', creditUrl: 'https://jane.example' });
+    }
+  });
+
+  it('refuses a name over the text limit and a link that is not http', () => {
+    expect(parseReport({ ...base, type: 'other', fields: { creditName: 'x'.repeat(200) } }).ok).toBe(true);
+    expect(parseReport({ ...base, type: 'other', fields: { creditName: 'x'.repeat(201) } })).toMatchObject({
+      ok: false,
+      error: /Credit Me As/,
+    });
+    expect(parseReport({ ...base, type: 'incident', fields: { creditUrl: 'jane.example' } })).toMatchObject({
+      ok: false,
+      error: /Credit Link/,
+    });
+  });
+
+  it('drops the name and link when the sender asks for no credit', () => {
+    const r = parseReport({
+      ...base,
+      type: 'incident',
+      fields: { creditName: 'Jane', creditUrl: 'https://jane.example', noCredit: true },
+    });
+    expect(r.ok && r.report.fields).toEqual({ noCredit: 'yes' });
+  });
+
+  it('fills the credit fields from a link, but not the check box', () => {
+    expect(presetFromQuery('?submit=incident&creditName=Jane&noCredit=yes')?.fields).toEqual({ creditName: 'Jane' });
+  });
+
+  it('shows the preference: a name and link, no credit, or not given', () => {
+    expect(creditText(creditOf({ creditName: 'Jane', creditUrl: 'https://jane.example' }))).toBe(
+      'Jane · https://jane.example',
+    );
+    expect(creditText(creditOf({ creditUrl: 'https://jane.example' }))).toBe('https://jane.example');
+    expect(creditText(creditOf({ noCredit: 'yes', creditName: 'Jane' }))).toBe('Do not credit');
+    expect(creditText(creditOf({}))).toBe('Not given');
+    expect(shownFields('other', { creditName: 'Jane', creditUrl: 'https://jane.example' }).at(-1)).toEqual({
+      label: 'Credit',
+      value: 'Jane · https://jane.example',
+      href: 'https://jane.example',
+    });
   });
 });

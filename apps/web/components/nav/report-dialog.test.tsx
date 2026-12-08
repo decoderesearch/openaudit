@@ -137,6 +137,36 @@ describe('ReportDialog, Method type', () => {
   });
 });
 
+describe('credit fields', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows on every type', () => {
+    render(<ReportDialog open type="incident" />);
+    for (const t of ['Incident', 'Evaluation', 'Method', 'Other']) {
+      fireEvent.click(screen.getByLabelText(t));
+      expect(screen.getByLabelText('Credit Me As')).toBeTruthy();
+      expect(screen.getByLabelText('Credit Link')).toBeTruthy();
+      expect(screen.getByLabelText("Don't credit me publicly")).toBeTruthy();
+    }
+  });
+
+  it('disables the name and link with no credit, and sends the choice', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ ok: true, confirmed: false }));
+    vi.stubGlobal('fetch', fetch);
+    render(<ReportDialog open type="other" fields={{ creditName: 'Jane' }} />);
+    expect(screen.getByLabelText('Credit Me As')).toHaveProperty('value', 'Jane');
+    fireEvent.click(screen.getByLabelText("Don't credit me publicly"));
+    expect(screen.getByLabelText('Credit Me As')).toHaveProperty('disabled', true);
+    expect(screen.getByLabelText('Credit Me As')).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Credit Link')).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Submission'), { target: { value: 'Hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await screen.findByText(/Thank you/);
+    const sent = JSON.parse(String(fetch.mock.calls[0][1].body));
+    expect(sent.fields).toMatchObject({ noCredit: 'yes' });
+  });
+});
+
 describe('the thank-you note', () => {
   afterEach(() => vi.unstubAllGlobals());
 

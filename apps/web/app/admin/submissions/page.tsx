@@ -96,7 +96,23 @@ export default async function AdminSubmissionsPage({ searchParams }: { searchPar
                         {fields.map((f) => (
                           <div key={f.label} className="contents">
                             <dt className="text-slate-500">{f.label}</dt>
-                            <dd className="break-words whitespace-pre-wrap text-slate-800">{f.value}</dd>
+                            <dd className="break-words whitespace-pre-wrap text-slate-800">
+                              {f.href ? (
+                                <>
+                                  {f.value.slice(0, f.value.length - f.href.length)}
+                                  <a
+                                    href={f.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer nofollow"
+                                    className="text-sky-800 hover:underline"
+                                  >
+                                    {f.href}
+                                  </a>
+                                </>
+                              ) : (
+                                f.value
+                              )}
+                            </dd>
                           </div>
                         ))}
                       </dl>

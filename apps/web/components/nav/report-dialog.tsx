@@ -19,7 +19,10 @@ import { SelectNative } from '@/components/ui/select-native';
 import { Textarea } from '@/components/ui/textarea';
 import {
   bodyOfHash,
+  CREDIT_FIELDS,
   FIELD_LIMITS,
+  fieldOff,
+  fieldShown,
   presetFromQuery,
   REPLY_TIME,
   REPORT_LIMITS,
@@ -191,9 +194,7 @@ function useSubmission({
   const picked = newMethod ? undefined : options.find((o) => o.label === fields.method);
   const harnesses = picked ? (HARNESSES[picked.slug]?.length ?? 0) : 0;
   const harness = type === 'method' && picked && harnesses > 0 && !noHarness ? picked : null;
-  const shown = SUBMISSION_FIELDS[type].filter(
-    (f) => (!f.showIf || f.showIf.values.includes(fields[f.showIf.field] ?? '')) && (!harness || f.id === 'method'),
-  );
+  const shown = SUBMISSION_FIELDS[type].filter((f) => fieldShown(f, fields) && (!harness || f.id === 'method'));
   const pickMethod = (v: string) => {
     setNewMethod(v === NEW);
     setNoHarness(false);
@@ -454,6 +455,7 @@ function SubmissionForm({
               className={FIELD_TEXT}
             />
           </div>
+          <CreditFields fields={fields} onChange={setField} />
           {turnstileSiteKey && (
             <Turnstile
               key={widget}
@@ -570,6 +572,33 @@ export function SubmitPageForm({ start, methods }: { start: Preset | null; metho
   );
 }
 
+/** How the sender wants to be credited, on every type. "Don't credit me publicly" disables the name
+ * and the link, so the layout does not move. */
+function CreditFields({
+  fields,
+  onChange,
+}: {
+  fields: Record<string, string>;
+  onChange: (id: string, value: string) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-y-2">
+      <legend className="sr-only">Credit</legend>
+      <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2">
+        {CREDIT_FIELDS.map((f) => (
+          <FieldInput
+            key={f.id}
+            field={f}
+            value={fieldOff(f, fields) ? '' : (fields[f.id] ?? '')}
+            disabled={fieldOff(f, fields)}
+            onChange={onChange}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** The list of methods, with "New Method" at the end. A new method gets a text box for its name. */
 function MethodField({
   label,
@@ -625,11 +654,13 @@ function FieldInput({
   field: f,
   value,
   onChange,
+  disabled,
   className,
 }: {
   field: SubmissionField;
   value: string;
   onChange: (id: string, value: string) => void;
+  disabled?: boolean;
   className?: string;
 }) {
   const id = `report-field-${f.id}`;
@@ -648,7 +679,7 @@ function FieldInput({
   }
   return (
     <div className={cn('flex min-w-0 flex-col gap-y-1', f.wide && 'sm:col-span-2', className)}>
-      <Label htmlFor={id} className="text-xs">
+      <Label htmlFor={id} className={cn('text-xs', disabled && 'text-slate-400')}>
         {f.label}
       </Label>
       {f.kind === 'select' ? (
@@ -674,6 +705,7 @@ function FieldInput({
           id={id}
           type={f.kind === 'url' ? 'url' : 'text'}
           value={value}
+          disabled={disabled}
           maxLength={FIELD_LIMITS[f.kind]}
           onChange={(e) => onChange(f.id, e.target.value)}
           placeholder={f.placeholder}

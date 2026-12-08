@@ -41,7 +41,8 @@ export const REPORT_TYPES = [
 export type ReportType = (typeof REPORT_TYPES)[number]['id'];
 
 type Option = { id: string; label: string };
-/** An extra field of a type. `showIf`: show it only when another field has one of these values. */
+/** An extra field of a type. `showIf`: show it only when another field has one of these values.
+ * `offIf`: when another field has one of these values, the form disables it and drops its value. */
 export type SubmissionField = {
   id: string;
   label: string;
@@ -51,6 +52,7 @@ export type SubmissionField = {
   wide?: boolean;
   options?: readonly Option[];
   showIf?: { field: string; values: readonly string[] };
+  offIf?: { field: string; values: readonly string[] };
 };
 
 /** The extra fields of each type. All are optional: the text box is the submission. */
@@ -101,6 +103,58 @@ export const SUBMISSION_FIELDS: Record<ReportType, readonly SubmissionField[]> =
   other: [{ id: 'link', label: 'Link', kind: 'url', placeholder: 'https:// (the page that it is about)', wide: true }],
 };
 
+/** The fields of every type, after the type's own: how we credit the sender if we use the
+ * submission. "Don't credit me publicly" turns off the name and the link. */
+export const CREDIT_FIELDS: readonly SubmissionField[] = [
+  {
+    id: 'creditName',
+    label: 'Credit Me As',
+    kind: 'text',
+    placeholder: 'Your name, handle or organization',
+    offIf: { field: 'noCredit', values: ['yes'] },
+  },
+  {
+    id: 'creditUrl',
+    label: 'Credit Link',
+    kind: 'url',
+    placeholder: 'https:// (optional)',
+    offIf: { field: 'noCredit', values: ['yes'] },
+  },
+  { id: 'noCredit', label: "Don't credit me publicly", kind: 'check' },
+];
+
+/** The extra fields of `type`: its own, then the credit fields. */
+export const fieldsOf = (type: ReportType): readonly SubmissionField[] => [
+  ...SUBMISSION_FIELDS[type],
+  ...CREDIT_FIELDS,
+];
+
+const has = (cond: SubmissionField['showIf'], fields: Record<string, string>) =>
+  !!cond && cond.values.includes(fields[cond.field] ?? '');
+
+/** True: the form shows `f` with these values. */
+export const fieldShown = (f: SubmissionField, fields: Record<string, string>) => !f.showIf || has(f.showIf, fields);
+
+/** True: `f` is off with these values (see `offIf`). */
+export const fieldOff = (f: SubmissionField, fields: Record<string, string>) => has(f.offIf, fields);
+
+/** How the sender wants to be credited: a name and/or a link, not at all, or not given. */
+export type Credit = { kind: 'credit'; name: string; url: string } | { kind: 'none' } | { kind: 'unset' };
+
+export function creditOf(fields: Record<string, string>): Credit {
+  if (fields.noCredit === 'yes') return { kind: 'none' };
+  const name = fields.creditName ?? '';
+  const url = fields.creditUrl ?? '';
+  return name || url ? { kind: 'credit', name, url } : { kind: 'unset' };
+}
+
+/** The credit preference as text, for the email and the admin page. */
+export function creditText(c: Credit): string {
+  if (c.kind === 'none') return 'Do not credit';
+  if (c.kind === 'unset') return 'Not given';
+  return [c.name, c.url].filter(Boolean).join(' · ');
+}
+
 export const FIELD_LIMITS = { text: 200, url: 500, textarea: 8_000 } as const;
 
 export const REPORT_LIMITS = { body: 32_768, email: 254, page: 300 } as const;
@@ -136,13 +190,26 @@ export const isSubmissionStatus = (v: unknown): v is SubmissionStatus => SUBMISS
 /** The reference in the emails and the admin page. */
 export const submissionRef = (n: number) => `SUB-${n}`;
 
-/** The fields of `type` that `fields` shows, in order, with their display values. */
-export function shownFields(type: ReportType, fields: Record<string, string>): { label: string; value: string }[] {
-  return SUBMISSION_FIELDS[type].flatMap((f) => {
+/** The fields of `type` that `fields` shows, in order, with their display values, then the credit
+ * preference (always). `href`: the credit link, which ends `value`. */
+export function shownFields(
+  type: ReportType,
+  fields: Record<string, string>,
+): { label: string; value: string; href?: string }[] {
+  const own = SUBMISSION_FIELDS[type].flatMap((f) => {
     const v = fields[f.id];
     if (!v) return [];
     return [{ label: f.label, value: f.options?.find((o) => o.id === v)?.label ?? (f.kind === 'check' ? 'Yes' : v) }];
   });
+  const credit = creditOf(fields);
+  return [
+    ...own,
+    {
+      label: 'Credit',
+      value: creditText(credit),
+      ...(credit.kind === 'credit' && credit.url ? { href: credit.url } : {}),
+    },
+  ];
 }
 
 export function reportType(type: ReportType) {
@@ -184,7 +251,8 @@ export function parseReport(input: unknown): { ok: true; report: Report } | { ok
 function parseFields(type: ReportType, input: unknown): Record<string, string> | string {
   const o = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const out: Record<string, string> = {};
-  for (const f of SUBMISSION_FIELDS[type]) {
+  const all = fieldsOf(type);
+  for (const f of all) {
     const raw = o[f.id];
     if (f.kind === 'check') {
       if (raw === true || raw === 'yes') out[f.id] = 'yes';
@@ -201,8 +269,8 @@ function parseFields(type: ReportType, input: unknown): Record<string, string> |
     }
     out[f.id] = v;
   }
-  for (const f of SUBMISSION_FIELDS[type]) {
-    if (f.showIf && !f.showIf.values.includes(out[f.showIf.field] ?? '')) delete out[f.id];
+  for (const f of all) {
+    if (!fieldShown(f, out) || fieldOff(f, out)) delete out[f.id];
   }
   return out;
 }
@@ -227,7 +295,7 @@ export function presetFromQuery(search: string): Preset | null {
 /** The type's text fields from the query values of a link. */
 function presetFields(type: ReportType, q: URLSearchParams): Record<string, string> {
   const fields: Record<string, string> = {};
-  for (const f of SUBMISSION_FIELDS[type]) {
+  for (const f of fieldsOf(type)) {
     const v = q.get(f.id);
     if (v && f.kind !== 'check') fields[f.id] = v.slice(0, FIELD_LIMITS.text);
   }
