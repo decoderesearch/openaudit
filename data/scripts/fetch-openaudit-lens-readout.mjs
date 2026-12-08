@@ -1,11 +1,13 @@
 // Reads our Workspace Lens Readout and Workspace Probe Swap runs and writes
 // data/extracted/methods/openaudit-lens-readout.json: one artifact for each lens and subject model.
-//   Readout 2026-10.1: the eval_ranks CSVs that data/scripts/rlens-fit/fit-rlens.sh writes. They
+//   Readout 2026-10.1: the eval_ranks CSVs that data/scripts/workspace-lenses/fit-rlens.sh writes. They
 //     have only the items that pass the correctness filter and are not in the J++ fit split.
-//   Readout 2026-10.2: the sample files that data/scripts/rlens-fit/readout_samples.py writes. All
+//   Readout 2026-10.2: the sample files that data/scripts/workspace-lenses/readout_samples.py writes. All
 //     items count, except the J++ fit split.
 //   Readout 2026-10.3: as 2026-10.2, from the sample files of --strip-word-answers.
-//   Probe Swap 2026-11: the success tables that data/scripts/rlens-fit/probe_swap.py writes, with
+//   Readout 2026-10.4: as 2026-10.3, from new runs with deduped ranks (samples-dedup), plus
+//     dedup_recall_at_10: recall@10 on the surface-form deduped ranks (workspace-lenses/dedup.py).
+//   Probe Swap 2026-11: the success tables that data/scripts/workspace-lenses/probe_swap.py writes, with
 //     --strip-word-answers.
 //   WorkspaceBench 2026-11: the judge results in data/cache/workspacebench/judge/ (Qwen3.6-27B
 //     only; workspacebench-logs.py has the run). A family's metric is the harness's family score;
@@ -50,11 +52,19 @@ const STRIP_SAMPLES = join(
   "workspace-lens-readout",
   "samples-strip",
 );
+const DEDUP_SAMPLES = join(
+  ROOT,
+  "data",
+  "cache",
+  "workspace-lens-readout",
+  "samples-dedup",
+);
 const SWAPS = join(ROOT, "data", "cache", "workspace-lens-probe-swap");
 const EVAL = "workspace-lens-readout";
 const VERSION = "2026-10.1";
 const NO_FILTER = "2026-10.2";
 const STRIP = "2026-10.3";
+const DEDUP = "2026-10.4";
 const SWAP_EVAL = "workspace-probe-swap";
 const SWAP_VERSION = "2026-11";
 const WSB = join(ROOT, "data", "cache", "workspacebench", "judge");
@@ -65,7 +75,13 @@ const WSB_RUNNER =
   "https://github.com/decoderesearch/openaudit/tree/main/data/scripts/workspacebench-logs.py";
 const WSB_LAYERS = [20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60];
 const WSB_FAST_VERSION = "6be6304-fast-safety";
-const WSB_FAST = join(ROOT, "data", "cache", "workspacebench", WSB_FAST_VERSION);
+const WSB_FAST = join(
+  ROOT,
+  "data",
+  "cache",
+  "workspacebench",
+  WSB_FAST_VERSION,
+);
 const WSB_FAST_RUNNER =
   "https://github.com/decoderesearch/openaudit/tree/main/data/scripts/workspacebench-fast-logs.py";
 const WSB_FAMILIES = [
@@ -90,7 +106,7 @@ const OLENS =
   "https://huggingface.co/agu18dec/olens_and_ar/tree/74e9dcdceafa3f14c38e223b5217ca9db44b3cba/olens_s3d_rl600";
 const METHOD = "workspace-lenses";
 const RUNNER =
-  "https://github.com/decoderesearch/openaudit/tree/main/data/scripts/rlens-fit";
+  "https://github.com/decoderesearch/openaudit/tree/main/data/scripts/workspace-lenses";
 const NP = "neuronpedia/jacobian-lens";
 const NP_REV = "e166deb5ad540932100ef803c8c9bcc2a5453694";
 // The jpp_lens fits (J++ and R-Lens) draw their prompts from this config (jlens/examples.py).
@@ -198,8 +214,9 @@ function csv(path) {
   });
 }
 
-/** The rank rows of a sample file, as in the CSVs, for all items not in the J++ fit split. */
-function sampleRows(path) {
+/** The rank rows of a sample file, as in the CSVs, for all items not in the J++ fit split.
+ * `key`: "ranks", or "dedup_ranks" for the deduped ranks. */
+function sampleRows(path, key = "ranks") {
   const [head, ...lines] = gunzipSync(readFileSync(path))
     .toString("utf8")
     .trim()
@@ -210,7 +227,7 @@ function sampleRows(path) {
   for (const s of lines) {
     if (s.split === "fit") continue;
     for (const [lens, d] of Object.entries(s.lenses ?? {}))
-      for (const [intermediate, ranks] of Object.entries(d.ranks))
+      for (const [intermediate, ranks] of Object.entries(d[key]))
         ranks.forEach((rank, i) =>
           rows.push({
             lens,
@@ -260,8 +277,9 @@ function recall(rows, layers) {
 
 const round = (x) => Math.round(x * 1000) / 1000;
 
-/** The macro recall@k and recall@10 of each task, from `{task: {k: recall}}`. */
-function metricsOf(byTask) {
+/** The macro recall@k and recall@10 of each task, from `{task: {k: recall}}`. With `dedupByTask`
+ * (the same on the deduped ranks), also the macro dedup_recall_at_10. */
+function metricsOf(byTask, dedupByTask) {
   const tasks = TASKS.filter((t) => byTask[t]);
   const metrics = {};
   for (const k of KS)
@@ -269,6 +287,13 @@ function metricsOf(byTask) {
       tasks.reduce((a, t) => a + byTask[t][k], 0) / tasks.length,
     );
   for (const t of tasks) metrics[`${t}_recall_at_10`] = round(byTask[t][10]);
+  if (dedupByTask) {
+    const dedupTasks = TASKS.filter((t) => dedupByTask[t]);
+    metrics.dedup_recall_at_10 = round(
+      dedupTasks.reduce((a, t) => a + dedupByTask[t][10], 0) /
+        dedupTasks.length,
+    );
+  }
   return metrics;
 }
 
@@ -357,7 +382,8 @@ function wsbFastResult(lens) {
   const res = run?.evals?.[WSB_EVAL];
   if (run?.partial || res?.version !== WSB_FAST_VERSION || res.failed?.length)
     throw new Error(`${path}: not a complete ${WSB_FAST_VERSION} run`);
-  inputs[`workspacebench/${WSB_FAST_VERSION}/${lens}/results.json`] = sha256(path);
+  inputs[`workspacebench/${WSB_FAST_VERSION}/${lens}/results.json`] =
+    sha256(path);
   const { macro_families: _, ...metrics } = res.metrics;
   return [
     {
@@ -388,6 +414,11 @@ for (const m of MODELS) {
   inputs[`samples-strip/${slug}_readout_samples.jsonl.gz`] =
     sha256(stripSamples);
   const stripScores = recall(sampleRows(stripSamples), m.layers);
+  const dedupSamples = join(DEDUP_SAMPLES, `${slug}_readout_samples.jsonl.gz`);
+  inputs[`samples-dedup/${slug}_readout_samples.jsonl.gz`] =
+    sha256(dedupSamples);
+  const dedupRaw = recall(sampleRows(dedupSamples), m.layers);
+  const dedupScores = recall(sampleRows(dedupSamples, "dedup_ranks"), m.layers);
   const swapFile = join(SWAPS, m.np, `${slug}_probe_swap_success.csv`);
   const swaps = existsSync(swapFile) ? swapMetrics(csv(swapFile)) : {};
   if (existsSync(swapFile))
@@ -437,7 +468,13 @@ for (const m of MODELS) {
         },
   };
   for (const [variant, l] of Object.entries(lenses)) {
-    if (!scores[l.lens] || !allScores[l.lens] || !stripScores[l.lens])
+    if (
+      !scores[l.lens] ||
+      !allScores[l.lens] ||
+      !stripScores[l.lens] ||
+      !dedupRaw[l.lens] ||
+      !dedupScores[l.lens]
+    )
       throw new Error(`${slug}: no ranks for ${l.lens}`);
     out.push({
       key: `openaudit-2026-10/${variant}/${m.subject.toLowerCase()}`,
@@ -450,6 +487,12 @@ for (const m of MODELS) {
       ...(l.license && { license: l.license }),
       ...(l.sourceUrl && { sourceUrl: l.sourceUrl }),
       results: [
+        {
+          eval: EVAL,
+          version: DEDUP,
+          sourceUrl: RUNNER,
+          metrics: metricsOf(dedupRaw[l.lens], dedupScores[l.lens]),
+        },
         {
           eval: EVAL,
           version: STRIP,

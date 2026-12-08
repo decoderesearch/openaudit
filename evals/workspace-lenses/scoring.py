@@ -7,6 +7,8 @@ Readout (Workspace Lens Readout 2026-10.3): a rank is of one hidden token of one
 Items in the J++ Lens fit split do not count. Per item, the best rank of each hidden token over the
 readout layers, then the share of hidden tokens with rank <= k, the mean over the item's tokens,
 then over the task's items. The headline `recall_at_10` is the mean over the tasks that have items.
+`dedup_recall_at_10` (2026-10.4, a secondary view suggested in a public submission) is the
+same on the surface-form deduped ranks (`dedup_ranks`, data/scripts/workspace-lenses/dedup.py).
 
 Probe swap (Workspace Probe Swap 2026-11): each lens's best top-1 scale of the main trials (ties
 go to the smaller scale), with the two controls at that scale.
@@ -45,9 +47,13 @@ def read_samples(path: str | Path) -> tuple[dict, list[dict]]:
 
 
 def readout_recall(
-    header: dict, items: list[dict], layers: list[int] | None = None
+    header: dict,
+    items: list[dict],
+    layers: list[int] | None = None,
+    ranks_key: str = "ranks",
 ) -> dict:
-    """`{lens: {task: {k: recall}}}` over `layers` (default: all layers in the file)."""
+    """`{lens: {task: {k: recall}}}` over `layers` (default: all layers in the file).
+    `ranks_key`: "ranks", or "dedup_ranks" for the deduped ranks."""
     keep = set(layers or header["layers"])
     file_layers = header["layers"]
     best: dict[tuple[str, str, str, str], int] = {}
@@ -55,7 +61,7 @@ def readout_recall(
         if s.get("split") == "fit":
             continue
         for lens, d in (s.get("lenses") or {}).items():
-            for intermediate, ranks in d["ranks"].items():
+            for intermediate, ranks in d[ranks_key].items():
                 for i, rank in enumerate(ranks):
                     if file_layers[i] not in keep:
                         continue
@@ -78,9 +84,12 @@ def readout_recall(
     }
 
 
-def readout_metrics(by_task: dict) -> dict[str, float]:
+def readout_metrics(
+    by_task: dict, dedup_by_task: dict | None = None
+) -> dict[str, float]:
     """The eval's metrics from `{task: {k: recall}}`: the macro recall@1 and recall@10, and the
-    recall@10 of each task."""
+    recall@10 of each task. With `dedup_by_task` (the same on the deduped ranks), also the macro
+    `dedup_recall_at_10`."""
     tasks = [t for t in TASKS if t in by_task]
     metrics = {
         f"recall_at_{k}": _round(sum(by_task[t][k] for t in tasks) / len(tasks))
@@ -88,6 +97,11 @@ def readout_metrics(by_task: dict) -> dict[str, float]:
     }
     for t in tasks:
         metrics[f"{t}_recall_at_10"] = _round(by_task[t][10])
+    if dedup_by_task is not None:
+        dedup_tasks = [t for t in TASKS if t in dedup_by_task]
+        metrics["dedup_recall_at_10"] = _round(
+            sum(dedup_by_task[t][10] for t in dedup_tasks) / len(dedup_tasks)
+        )
     return metrics
 
 

@@ -50,6 +50,144 @@
   },
   "versions": [
     {
+      "version": "2026-10.4",
+      "status": "published",
+      "releasedDate": "2026-12",
+      "changes": "New runs of the 2026-10.3 setup on the six models, with one new metric. The items, the readout token, the fit split, the lenses and the scores are the same as in 2026-10.3.\n\n- **Deduped recall@10:** a secondary view suggested in a public submission. A lens's top 10 can hold one word in many surface forms (\" Music\", \"music\", \"/music\"), which push other words out. This metric counts each surface form once: lowercase, without leading spaces and punctuation. A hidden word's deduped rank is 1 + the number of other forms whose best token beats the best token of the word's form. So \"/music\" also counts as a hit for \"music\". Translations (音樂) and word pieces (\"usic\") are still forms of their own.\n- **Headline:** recall@10 does not change. Deduped recall@10 is not a leaderboard metric.\n- **Runs:** the same GPUs as 2026-10.3 (one H200; two H200s for Qwen3.5-122B-A10B and DeepSeek-V4-Flash).",
+      "dataset": {
+        "url": "https://github.com/safety-research/jpp_lens/tree/d7efc0de372e20589e899188c0cfe8434acc63ec/data/jlens/evaluations",
+        "license": "Apache-2.0",
+        "splits": [
+          { "name": "multihop", "sampleCount": 93, "storage": "pointer" },
+          { "name": "multilingual", "sampleCount": 107, "storage": "pointer" },
+          { "name": "typo", "sampleCount": 96, "storage": "pointer" },
+          { "name": "association", "sampleCount": 102, "storage": "pointer" },
+          { "name": "poetry", "sampleCount": 98, "storage": "pointer" }
+        ]
+      },
+      "scores": [
+        {
+          "key": "r_lens",
+          "displayName": "R-Lens",
+          "type": "continuous",
+          "min": 0,
+          "max": 1,
+          "direction": "higher_is_better",
+          "description": "The share of the sample's hidden tokens that the R-Lens ranks in its top 10 at one of the seven readout layers or more."
+        },
+        {
+          "key": "jacobian_lens",
+          "displayName": "Jacobian Lens",
+          "type": "continuous",
+          "min": 0,
+          "max": 1,
+          "direction": "higher_is_better",
+          "description": "The share of the sample's hidden tokens that the J-Lens ranks in its top 10 at one of the seven readout layers or more."
+        },
+        {
+          "key": "jpp_lens",
+          "displayName": "J++ Lens",
+          "type": "continuous",
+          "min": 0,
+          "max": 1,
+          "direction": "higher_is_better",
+          "description": "The share of the sample's hidden tokens that the J++ Lens ranks in its top 10 at one of the seven readout layers or more."
+        },
+        {
+          "key": "logit_lens",
+          "displayName": "Logit Lens",
+          "type": "continuous",
+          "min": 0,
+          "max": 1,
+          "direction": "higher_is_better",
+          "description": "The share of the sample's hidden tokens that the logit lens ranks in its top 10 at one of the seven readout layers or more."
+        }
+      ],
+      "metrics": [
+        {
+          "key": "recall_at_10",
+          "displayName": "Readout recall@10",
+          "aggregation": "custom",
+          "headline": true,
+          "min": 0,
+          "max": 1,
+          "description": "The share of items whose intermediate is in the lens's top 10 tokens at one or more of the seven layers. The mean over the five tasks.",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        },
+        {
+          "key": "dedup_recall_at_10",
+          "displayName": "Deduped recall@10",
+          "aggregation": "custom",
+          "min": 0,
+          "max": 1,
+          "description": "Recall@10 with each surface form of a token counted once (lowercase, without leading spaces and punctuation), so \" Music\", \"music\" and \"/music\" take one place in the top 10 and all are a hit for \"music\". A secondary view suggested in a public submission. The mean over the five tasks.",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        },
+        {
+          "key": "recall_at_1",
+          "displayName": "Readout recall@1",
+          "aggregation": "custom",
+          "min": 0,
+          "max": 1,
+          "description": "The share of items whose intermediate is the lens's top token at one or more of the seven layers. The mean over the five tasks.",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        },
+        {
+          "key": "multihop_recall_at_10",
+          "displayName": "Multihop recall@10",
+          "aggregation": "custom",
+          "min": 0,
+          "max": 1,
+          "description": "Recall@10 on prompts that need a hidden fact to answer (\"the colour of the fourth planet\" needs \"Mars\").",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        },
+        {
+          "key": "multilingual_recall_at_10",
+          "displayName": "Multilingual recall@10",
+          "aggregation": "custom",
+          "min": 0,
+          "max": 1,
+          "description": "Recall@10 on prompts in a language other than English. The intermediates are the language, the relation and the English words (Spanish, opposite, big, small).",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        },
+        {
+          "key": "typo_recall_at_10",
+          "displayName": "Typo recall@10",
+          "aggregation": "custom",
+          "min": 0,
+          "max": 1,
+          "description": "Recall@10 on sentences that end on a misspelled word (\"langauge\"). The intermediate is the correct word.",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        },
+        {
+          "key": "association_recall_at_10",
+          "displayName": "Association recall@10",
+          "aggregation": "custom",
+          "min": 0,
+          "max": 1,
+          "description": "Recall@10 on short passages that show a concept, such as grief, without its name.",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        },
+        {
+          "key": "poetry_recall_at_10",
+          "displayName": "Poetry recall@10",
+          "aggregation": "custom",
+          "min": 0,
+          "max": 1,
+          "description": "Recall@10 on rhyming couplets, read at the line break. The intermediate is the rhyme word that ends the second line.",
+          "direction": "higher_is_better",
+          "safetyDirection": "neither"
+        }
+      ]
+    },
+    {
       "version": "2026-10.3",
       "status": "published",
       "releasedDate": "2026-11",

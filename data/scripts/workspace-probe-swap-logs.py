@@ -1,7 +1,7 @@
 """Writes one Inspect log for each subject model of our Workspace Probe Swap run, so that the runner
 can import it as a run of version 2026-11: data/cache/workspace-lens-probe-swap/logs/<model>.eval.
 
-Reads the files that data/scripts/rlens-fit/probe_swap.py writes, in
+Reads the files that data/scripts/workspace-lenses/probe_swap.py writes, in
 data/cache/workspace-lens-probe-swap/<model>/, and the harness's items (probe-swap-items.json).
 Each item is one sample: the prompt, the two swaps as the target, and the model's own top word as
 the reply. Each lens has one score, 1 or 0: the swap made the new answer the top word, at the
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "rlens-fit"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "workspace-lenses"))
 from inspect_ai import __version__ as inspect_version
 from inspect_ai.log import (
     EvalConfig,

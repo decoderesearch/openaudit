@@ -1,6 +1,6 @@
 """Run the OpenAudit Workspace Lens evals on your lens. Start it with ./run.sh (see README.md).
 
-It runs the same code as our own runs (data/scripts/rlens-fit) on the pinned jpp_lens commit, and
+It runs the same code as our own runs (data/scripts/workspace-lenses) on the pinned jpp_lens commit, and
 writes the sample files, the swap tables and results.json to --out. The logit lens runs next to
 your lens as the baseline.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-RLENS_FIT = REPO / "data" / "scripts" / "rlens-fit"
+LENS_SCRIPTS = REPO / "data" / "scripts" / "workspace-lenses"
 EXTRACTED = REPO / "data" / "extracted" / "methods" / "openaudit-lens-readout.json"
 RESULTS_SCHEMA = "openaudit.workspace-lenses.results/1"
 READOUT = ("workspace-lens-readout", "2026-10.3")
@@ -209,7 +209,7 @@ def main() -> None:
     tier = args.tier or ("smoke" if args.model == SMOKE_MODEL else "full")
     jpp_dir = Path(os.environ["JPP_DIR"]).resolve()
     os.chdir(jpp_dir)
-    sys.path[:0] = [str(jpp_dir / "scripts"), str(RLENS_FIT), str(HERE)]
+    sys.path[:0] = [str(jpp_dir / "scripts"), str(LENS_SCRIPTS), str(HERE)]
 
     import scoring
     import torch as t
@@ -261,11 +261,13 @@ def main() -> None:
     )
     header, items = scoring.read_samples(samples)
     by_lens = scoring.readout_recall(header, items, layers)
+    # The deduped ranks give the secondary dedup_recall_at_10.
+    dedup = scoring.readout_recall(header, items, layers, "dedup_ranks")
     evals = {
         READOUT[0]: {
             "version": READOUT[1],
-            "metrics": scoring.readout_metrics(by_lens[LENS_NAME]),
-            "baseline": scoring.readout_metrics(by_lens[BASELINE]),
+            "metrics": scoring.readout_metrics(by_lens[LENS_NAME], dedup[LENS_NAME]),
+            "baseline": scoring.readout_metrics(by_lens[BASELINE], dedup[BASELINE]),
             "files": [samples.name],
         }
     }
@@ -301,7 +303,7 @@ def main() -> None:
         "harness": {
             "openaudit": git("rev-parse", "HEAD", cwd=REPO),
             "openauditDirty": bool(
-                git("status", "--porcelain", "--", str(HERE), str(RLENS_FIT), cwd=REPO)
+                git("status", "--porcelain", "--", str(HERE), str(LENS_SCRIPTS), cwd=REPO)
             ),
             "jppLens": git("rev-parse", "HEAD", cwd=jpp_dir),
         },

@@ -1,7 +1,7 @@
 import { metadataOf } from '@/components/runs/attempt-facts';
 import type { Transcript } from '@openaudit/spec';
 import { describe, expect, it } from 'vitest';
-import { bestRanks, isHidden, lensReadoutOf, tokenText } from './lens-readout';
+import { bestRanks, dedupRank, isHidden, lensReadoutOf, tokenText } from './lens-readout';
 
 const read = { top: [[' a'], [' b'], [' c']], ranks: { six: [40, 3, 9] } };
 const transcriptOf = (metadata: Record<string, unknown>) =>
@@ -24,6 +24,24 @@ describe('lensReadoutOf', () => {
     expect(lensReadoutOf(transcriptOf({ lensReadout: { ...readout, lenses: { logit_lens: bad } } }))).toBeNull();
     expect(lensReadoutOf(transcriptOf({ task: 'multihop' }))).toBeNull();
     expect(lensReadoutOf(null)).toBeNull();
+  });
+});
+
+describe('dedup ranks', () => {
+  const deduped = { ...read, dedupTop: [[' a'], [' b'], [' c']], dedupRanks: { six: [12, 2, 5] } };
+
+  it('keeps deduped ranks of the right shape and drops the others', () => {
+    const ok = lensReadoutOf(transcriptOf({ lensReadout: { ...readout, lenses: { r_lens: deduped } } }));
+    expect(ok?.readout.lenses.r_lens).toEqual(deduped);
+    const bad = { ...read, dedupTop: [[' a']], dedupRanks: { six: [1] } };
+    const dropped = lensReadoutOf(transcriptOf({ lensReadout: { ...readout, lenses: { r_lens: bad } } }));
+    expect(dropped?.readout.lenses.r_lens).toEqual(read);
+  });
+
+  it('gives the rank at a layer, the best over all layers, or nothing', () => {
+    expect(dedupRank(deduped, 'six', 0)).toBe(12);
+    expect(dedupRank(deduped, 'six', null)).toBe(2);
+    expect(dedupRank(read, 'six', null)).toBeUndefined();
   });
 });
 

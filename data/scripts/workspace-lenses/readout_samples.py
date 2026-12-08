@@ -3,7 +3,8 @@
 Each item of the five macro evals gets one line, also the items that the scores leave out. A line
 has the item, the token at its readout position, the model's top next tokens and its grade, and
 for each lens at each layer the top tokens (with Readout Filtering) and the rank of each hidden
-token. `scored` is true for the items that `evaluate` scores: correct or ungradeable, with a
+token. Each lens also has the surface-form deduped rank of each hidden token and its deduped top
+tokens (dedup.py), for the secondary "deduped recall@10". `scored` is true for the items that `evaluate` scores: correct or ungradeable, with a
 single-token candidate, and in the held-out split. Ranks are computed as in the harness, so they
 equal the `evaluate` ranks of the scored items.
 
@@ -20,10 +21,12 @@ import json
 import logging
 import sys
 import time
+from pathlib import Path
 
 import torch as t
 
 sys.path.insert(0, "scripts")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from jpp_cli import LOGIT_LENS_SPEC, load_lenses
 from lens_evals.eval_utils import next_token_matches_target
@@ -39,6 +42,7 @@ from lens_evals.readout_evals.readout_evals import (
     ReadoutEvalRunner,
     _item_readout_and_candidates,
 )
+from dedup import Forms
 from strip_rule import fixed_prompt
 from workspace_lens import get_hf_model
 from workspace_lens.utils import (
@@ -138,6 +142,7 @@ def write_samples(
     excluded_mask = token_id_mask_Bool_V(excluded, vocab_size_of(model)).to(
         model_device_of(model)
     )
+    forms = vocab_forms(model.tokenizer, vocab_size_of(model))
 
     items = load_readout_eval_items(slugs=MACRO_EVALS)
     kept = filter_items_by_correctness(
@@ -165,6 +170,7 @@ def write_samples(
         "fit_fraction": DEFAULT_FIT_FRACTION,
         "max_seq_len": MAX_SEQ_LEN,
         "strip_word_answers": strip_word_answers,
+        "dedup": True,
     }
     start = time.time()
     with (
@@ -172,7 +178,7 @@ def write_samples(
     ) as out:
         out.write(json.dumps({"header": header}, ensure_ascii=False) + "\n")
         for n, item in enumerate(items, 1):
-            row = item_row(model, lenses, item, layers, excluded_mask, split, args)
+            row = item_row(model, lenses, item, layers, excluded_mask, split, args, forms)
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             if n % 25 == 0 or n == len(items):
                 logger.info("item %d/%d, %.0fs", n, len(items), time.time() - start)
@@ -181,13 +187,21 @@ def write_samples(
     )
 
 
+def vocab_forms(tokenizer, vocab_size: int) -> Forms:
+    """The canonical form of each token id. Ids past the tokenizer (padding rows of the
+    unembedding) decode to nothing, so each is a form of its own."""
+    n = min(len(tokenizer), vocab_size)
+    texts = tokenizer.batch_decode([[i] for i in range(n)])
+    return Forms(texts + [""] * (vocab_size - n))
+
+
 def with_strip_rule(tokenizer, item):
     answer = item.correctness_target() or item.intermediates[0]
     return dataclasses.replace(item, prompt=fixed_prompt(tokenizer, item.prompt, [answer]))
 
 
 @t.no_grad()
-def item_row(model, lenses, item, layers, excluded_mask, split, args) -> dict:
+def item_row(model, lenses, item, layers, excluded_mask, split, args, forms) -> dict:
     """One item's line. `split`: the fit or held-out split of each scoreable, kept item."""
     tok = model.tokenizer
 
@@ -223,18 +237,29 @@ def item_row(model, lenses, item, layers, excluded_mask, split, args) -> dict:
     row["readout_token"] = tok.decode([int(readout.input_ids_Int_1S[0, position])])
     _, acts = record_activations(model, item.prompt, MAX_SEQ_LEN, layers)
     row["lenses"] = {}
+    candidates = readout.candidate_ids_by_intermediate
+    target_forms = {k: forms.target_forms(k, ids) for k, ids in candidates.items()}
     for name, lens in lenses.items():
-        ranks = {k: [] for k in readout.candidate_ids_by_intermediate}
+        ranks = {k: [] for k in candidates}
+        dedup_ranks = {k: [] for k in candidates}
         tops = []
+        dedup_tops = []
         for layer in layers:
             residual = acts[layer][[position]].float()
             logits = model.unembed(lens.transport(residual, layer)).float()[0]
             logits = logits.masked_fill(excluded_mask.to(logits.device), float("-inf"))
             tops.append(decode(logits.topk(args.top_k).indices))
-            for k, ids in readout.candidate_ids_by_intermediate.items():
+            dedup_tops.append(decode(forms.top(logits, args.top_k)))
+            for k, ids in candidates.items():
                 best = logits[list(ids)].max()
                 ranks[k].append(int((logits > best).sum()) + 1)
-        row["lenses"][name] = {"top": tops, "ranks": ranks}
+                dedup_ranks[k].append(forms.rank(logits, target_forms[k]))
+        row["lenses"][name] = {
+            "top": tops,
+            "ranks": ranks,
+            "dedup_top": dedup_tops,
+            "dedup_ranks": dedup_ranks,
+        }
     return row
 
 

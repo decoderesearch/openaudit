@@ -5,7 +5,7 @@ This folder runs the OpenAudit Workspace Lens evals on a lens that you made:
 - **Workspace Lens Readout 2026-10.3**: does the lens read out the hidden words of a prompt at the middle layers? The headline is `recall_at_10`.
 - **Workspace Probe Swap 2026-11**: if we edit the residual along the lens's direction of one word to another, does the model's answer change to match? The headline is `swap_top1`. Only linear lenses (a `.pt` file) get this eval.
 
-It runs the same code as our own runs: the pinned [jpp_lens](https://github.com/safety-research/jpp_lens) commit and `data/scripts/rlens-fit`. The logit lens runs next to your lens as the baseline. `scoring.py` gives the scores from the output files with the rules of our import script.
+It runs the same code as our own runs: the pinned [jpp_lens](https://github.com/safety-research/jpp_lens) commit and `data/scripts/workspace-lenses`. The logit lens runs next to your lens as the baseline. `scoring.py` gives the scores from the output files with the rules of our import script.
 
 ## Leaderboard
 

@@ -1,14 +1,18 @@
 """Writes one Inspect log for each subject model of our Workspace Lens Readout run, so that the
 runner can import it as a run of version 2026-10.2: data/cache/workspace-lens-readout/logs/<model>.eval.
-With --strip, for version 2026-10.3: from samples-strip/ to logs-strip/.
+With --strip, for version 2026-10.3: from samples-strip/ to logs-strip/. With --dedup, for version
+2026-10.4: from samples-dedup/ to logs-dedup/.
 
-Reads the files that data/scripts/rlens-fit/readout_samples.py writes, in
+Reads the files that data/scripts/workspace-lenses/readout_samples.py writes, in
 data/cache/workspace-lens-readout/samples/<model>_readout_samples.jsonl.gz. Each item of the five
 tasks is one sample: the prompt, the hidden tokens as the target, and the model's greedy next token
 as the reply. Each lens has one score: the share of the item's hidden tokens that it ranks in its top
 10 at one of the seven readout layers or more. All items have scores, except the J++ fit split.
 Each lens also has `<lens>/<metric>` scores: recall@1, and the recall@10 of the sample's task.
 The sample metadata has the top tokens and the ranks of each lens at each layer (`lensReadout`).
+A sample file with deduped ranks (its header has `dedup`) also gives `<lens>/dedup_recall_at_10`: the
+same recall@10 on the surface-form deduped ranks (dedup.py in workspace-lenses), and `dedupTop` and
+`dedupRanks` in `lensReadout`.
 Uses the runner's Inspect version:
   cd apps/runner && uv run python ../../data/scripts/workspace-lens-readout-logs.py
 Then import each log:
@@ -119,6 +123,7 @@ def build(path: Path, logs: str) -> tuple[Path, dict[str, float]]:
     header, rows = lines[0]["header"], lines[1:]
     subject = header["model"]
     strip = header.get("strip_word_answers", False)
+    dedup = header.get("dedup", False)
     gpu = (STRIP_GPUS.get(subject) if strip else None) or RUNS.get(subject, ("one H200",))[0]
     layers = header["layers"]
     readout = READOUT_LAYERS[subject]
@@ -141,6 +146,11 @@ def build(path: Path, logs: str) -> tuple[Path, dict[str, float]]:
                 "file": Path(header["lenses"][name]).name,
                 "top": d["top"],
                 "ranks": d["ranks"],
+                **(
+                    {"dedupTop": d["dedup_top"], "dedupRanks": d["dedup_ranks"]}
+                    if dedup
+                    else {}
+                ),
             }
             if why:
                 continue
@@ -156,6 +166,10 @@ def build(path: Path, logs: str) -> tuple[Path, dict[str, float]]:
             top1 = sum(r <= 1 for r in best.values()) / len(best)
             scores[f"{key}/recall_at_1"] = Score(value=round(top1, 4))
             scores[f"{key}/{row['eval']}_recall_at_10"] = Score(value=round(value, 4))
+            if dedup:
+                deduped = {t: min(r[i] for i in at) for t, r in d["dedup_ranks"].items()}
+                hit = sum(r <= K for r in deduped.values()) / len(deduped)
+                scores[f"{key}/dedup_recall_at_10"] = Score(value=round(hit, 4))
         metadata = {
             "task": row["eval"],
             "answer": row["target"],
@@ -239,8 +253,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="Sample files, separated by commas (default: all).")
     ap.add_argument("--strip", action="store_true", help="The 2026-10.3 samples and logs.")
+    ap.add_argument("--dedup", action="store_true", help="The 2026-10.4 samples and logs.")
     args = ap.parse_args()
-    samples, logs = ("samples-strip", "logs-strip") if args.strip else ("samples", "logs")
+    samples, logs = (
+        ("samples-dedup", "logs-dedup")
+        if args.dedup
+        else ("samples-strip", "logs-strip")
+        if args.strip
+        else ("samples", "logs")
+    )
     files = sorted((CACHE / samples).glob("*_readout_samples.jsonl.gz"))
     if args.only:
         files = [f for f in files if any(o in f.name for o in args.only.split(","))]

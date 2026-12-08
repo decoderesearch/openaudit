@@ -2,7 +2,14 @@
 
 import { Section } from '@/components/catalog/parts';
 import { METHOD_COLORS } from '@/components/methods/sparsity-charts';
-import { bestRanks, tokenText, type LensRead, type LensReadout, type ReadoutFacts } from '@/lib/runs/lens-readout';
+import {
+  bestRanks,
+  dedupRank,
+  tokenText,
+  type LensRead,
+  type LensReadout,
+  type ReadoutFacts,
+} from '@/lib/runs/lens-readout';
 import { cn } from '@/lib/utils';
 import { useState, type MouseEvent } from 'react';
 
@@ -48,6 +55,8 @@ export function LensReadoutView({
           each layer (1 is the top). The score finds a hidden token when its rank is {readout.k} or better at one of the
           readout layers ({readout.readoutLayers.join(', ')}).
           {readout.readoutFilter && ' The ranks skip tokens with no meaning, such as spaces and punctuation.'}
+          {Object.values(readout.lenses).some((l) => l.dedupRanks) &&
+            ' The deduped rank counts each surface form of a token once (lowercase, without leading spaces and punctuation).'}
         </>
       }
     >
@@ -248,6 +257,7 @@ function RankChart({
         {lenses.map((l, i) => {
           const at = shown != null ? ranks[i]![layers.indexOf(shown)] : undefined;
           const rank = at ?? best[i]?.rank;
+          const dedup = dedupRank(l.read, token, shown != null ? layers.indexOf(shown) : null);
           return (
             <span key={l.key} className="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5">
               <span className="h-0.5 w-3.5 shrink-0 rounded" style={{ background: l.color }} />
@@ -255,6 +265,14 @@ function RankChart({
               <span className={cn('font-mono', rank != null && rank <= k ? 'text-emerald-700' : 'text-slate-400')}>
                 {rank != null ? `#${rank.toLocaleString()}` : '–'}
               </span>
+              {dedup != null && (
+                <span
+                  title="Deduped rank: each surface form of a token counted once"
+                  className={cn('font-mono text-[10px]', dedup <= k ? 'text-emerald-600' : 'text-slate-400')}
+                >
+                  dedup #{dedup.toLocaleString()}
+                </span>
+              )}
             </span>
           );
         })}

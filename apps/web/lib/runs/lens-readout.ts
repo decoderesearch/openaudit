@@ -1,8 +1,15 @@
 import type { Transcript } from '@openaudit/spec';
 
 /** One lens's readout of a sample: its top tokens at each layer, and each hidden token's rank at
- * each layer (1 is the top). `file`: the lens file. */
-export type LensRead = { file?: string; top: string[][]; ranks: Record<string, number[]> };
+ * each layer (1 is the top). `file`: the lens file. `dedupTop` and `dedupRanks` (2026-10.4 and
+ * later): the same with each surface form of a token counted once. */
+export type LensRead = {
+  file?: string;
+  top: string[][];
+  ranks: Record<string, number[]>;
+  dedupTop?: string[][];
+  dedupRanks?: Record<string, number[]>;
+};
 
 /** A workspace lens readout of one sample (`workspace-lens-readout-logs.py`). `layers`: the layers
  * of `top` and `ranks`, in order. `readoutLayers`: the layers that the score uses. `k`: a hidden
@@ -53,6 +60,17 @@ function isRead(v: unknown, n: number): v is LensRead {
   );
 }
 
+/** The read without its deduped ranks and top tokens when their shape is wrong. */
+function withDedup(read: LensRead, n: number): LensRead {
+  const { dedupTop, dedupRanks, ...rest } = read;
+  const ok =
+    !!dedupRanks &&
+    typeof dedupRanks === 'object' &&
+    Object.keys(dedupRanks).every((t) => t in read.ranks) &&
+    Object.values(dedupRanks).every((r) => isNumbers(r) && r.length === n);
+  return ok ? { ...rest, dedupRanks, ...(dedupTop && { dedupTop }) } : rest;
+}
+
 /** The transcript's readout and facts, or null when it has no readout or its shape is wrong. */
 export function lensReadoutOf(transcript?: Transcript | null): { readout: LensReadout; facts: ReadoutFacts } | null {
   const { inspect } = (transcript?.extensions ?? {}) as { inspect?: { metadata?: Record<string, unknown> } };
@@ -60,7 +78,9 @@ export function lensReadoutOf(transcript?: Transcript | null): { readout: LensRe
   const r = meta?.lensReadout as Partial<LensReadout> | undefined;
   if (!r || !isNumbers(r.layers) || !isNumbers(r.readoutLayers) || typeof r.k !== 'number') return null;
   const n = r.layers.length;
-  const lenses = Object.entries(r.lenses ?? {}).filter(([, v]) => isRead(v, n));
+  const lenses = Object.entries(r.lenses ?? {})
+    .filter(([, v]) => isRead(v, n))
+    .map(([k, v]) => [k, withDedup(v as LensRead, n)] as const);
   if (!lenses.length) return null;
   return {
     readout: { ...(r as LensReadout), lenses: Object.fromEntries(lenses) },
@@ -75,6 +95,14 @@ export const isHidden = (token: string, hidden: string) => token.trim().toLowerC
 export function tokenText(token: string): string {
   if (!token) return '∅';
   return token.replace(/\n/g, '↵').replace(/^ +| +$/g, (s) => '·'.repeat(s.length));
+}
+
+/** A hidden token's deduped rank at the layer at `index`, or its best over all layers when `index`
+ * is null. Undefined when the read has no deduped ranks. */
+export function dedupRank(read: LensRead, token: string, index: number | null): number | undefined {
+  const ranks = read.dedupRanks?.[token];
+  if (!ranks?.length) return undefined;
+  return index == null ? Math.min(...ranks) : ranks[index];
 }
 
 /** The best rank of each hidden token over the readout layers, and the layer of the first best. */

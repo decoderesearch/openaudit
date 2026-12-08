@@ -52,6 +52,23 @@ def test_readout_takes_the_best_layer_and_skips_the_fit_split(tmp_path):
     }
 
 
+def test_readout_dedup_recall_uses_the_deduped_ranks(tmp_path):
+    path = tmp_path / "s.jsonl.gz"
+    a = item("multihop", "x", {"p": [12, 30], "q": [3, 4]})
+    a["lenses"]["a"]["dedup_ranks"] = {"p": [9, 20], "q": [2, 3]}
+    b = item("typo", "y", {"p": [40, 11]})
+    b["lenses"]["a"]["dedup_ranks"] = {"p": [30, 11]}
+    write_samples(path, [a, b])
+    header, items = scoring.read_samples(path)
+    raw = scoring.readout_recall(header, items)["a"]
+    dedup = scoring.readout_recall(header, items, ranks_key="dedup_ranks")["a"]
+    assert dedup == {"multihop": {1: 0.0, 10: 1.0}, "typo": {1: 0.0, 10: 0.0}}
+    metrics = scoring.readout_metrics(raw, dedup)
+    assert metrics["recall_at_10"] == 0.25
+    assert metrics["dedup_recall_at_10"] == 0.5
+    assert "dedup_recall_at_10" not in scoring.readout_metrics(raw)
+
+
 def test_readout_uses_only_the_given_layers(tmp_path):
     path = tmp_path / "s.jsonl.gz"
     write_samples(path, [item("poetry", "x", {"p": [1, 50]})])
