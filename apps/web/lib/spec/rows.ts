@@ -9,6 +9,7 @@ import type {
   CommitmentCategory,
   CommitmentEventKind,
   CommitmentState,
+  Credit,
   DatePrecision,
   DepartureKind,
   Direction,
@@ -335,6 +336,12 @@ export function evalSuiteFromRow(r: EvalSuiteRow): EvalSuite {
   };
 }
 
+/** `credits`, left out when there are none, as in the seed files. */
+const credits = (json: Prisma.JsonValue) => {
+  const list = fromJson<Credit[]>(json ?? []);
+  return list.length ? { credits: list } : {};
+};
+
 /** `publishedAt` is not in the spec; a published version gets it here. */
 export function evalVersionToRow(v: EvalVersion, publishedAt = new Date()): Prisma.EvalVersionUncheckedCreateInput {
   return {
@@ -346,6 +353,8 @@ export function evalVersionToRow(v: EvalVersion, publishedAt = new Date()): Pris
     releasedDate: v.releasedDate ?? null,
     changes: v.changes ?? null,
     whatsNew: v.whatsNew ?? null,
+    whatsNewMetric: v.whatsNewMetric ?? null,
+    credits: toJson(v.credits ?? []),
     dataset: v.dataset ? toJson(v.dataset) : Prisma.DbNull,
     scores: toJson(v.scores),
     metrics: toJson(v.metrics),
@@ -363,10 +372,12 @@ export function evalVersionFromRow(r: EvalVersionRow): EvalVersion {
     status: r.status as EvalVersionStatus,
     scores: fromJson<ScoreDef[]>(r.scores),
     metrics: fromJson<MetricDef[]>(r.metrics),
+    ...credits(r.credits),
     ...present({
       releasedDate: r.releasedDate,
       changes: r.changes,
       whatsNew: r.whatsNew,
+      whatsNewMetric: r.whatsNewMetric,
       dataset: r.dataset === null ? null : fromJson<EvalDataset>(r.dataset),
       runner: r.runner === null ? null : fromJson<EvalRunner>(r.runner),
       sampleTerms: r.sampleTerms === null ? null : fromJson<SampleTerms>(r.sampleTerms),
@@ -830,6 +841,7 @@ export function methodToRow(m: Method): Prisma.MethodUncheckedCreateInput {
     compare: toJson(m.compare),
     expertSummary: m.expertSummary ?? null,
     links: toJson(m.links),
+    credits: toJson(m.credits ?? []),
   };
 }
 
@@ -845,6 +857,7 @@ export function methodFromRow(r: MethodRow): Method {
     params: fromJson<MethodParam[]>(r.params),
     compare: fromJson<MethodCompare>(r.compare),
     links: fromJson<EvalLink[]>(r.links),
+    ...credits(r.credits),
     ...present({ tagline: r.tagline, expertSummary: r.expertSummary }),
   };
 }
@@ -863,6 +876,7 @@ export function methodVariantToRow(v: MethodVariant): Prisma.MethodVariantUnchec
     supersedesId: v.supersedesId ?? null,
     params: toJson(v.params),
     links: toJson(v.links),
+    credits: toJson(v.credits ?? []),
     prompts: toJson(v.prompts ?? []),
     visibility: v.visibility ?? 'public',
   };
@@ -881,6 +895,7 @@ export function methodVariantFromRow(r: MethodVariantRow): MethodVariant {
     componentIds: r.componentIds,
     params: fromJson<MethodParam[]>(r.params),
     links: fromJson<EvalLink[]>(r.links),
+    ...credits(r.credits),
     ...(prompts.length > 0 && { prompts }),
     ...present({
       summary: r.summary,

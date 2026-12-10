@@ -927,6 +927,24 @@
         }
       }
     },
+    "Credit": {
+      "title": "Credit",
+      "description": "A person or group that we credit for a version, method or variant: who made it, or who suggested the change. Latest Updates shows the names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "$ref": "#/$defs/Url"
+        }
+      }
+    },
     "RecommendedModel": {
       "title": "RecommendedModel",
       "description": "A model we recommend for one role in an eval, in place of its default. We tested it on some samples and its results agreed with the default model's results.",
@@ -1826,7 +1844,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 400,
-          "description": "What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Not that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first."
+          "description": "What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Only what changed: not what stays the same, or that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first."
+        },
+        "whatsNewMetric": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key of the metric that this version adds or changes. Latest Updates shows its top 3, with each one's change from the version before when that version has the metric. Left out: the headline metric."
+        },
+        "credits": {
+          "type": "array",
+          "description": "Who made this version or suggested its change, when they are not the eval's maintainers (a public submission). Latest Updates shows \"Version by\" them. Leave it out otherwise.",
+          "items": {
+            "$ref": "#/$defs/Credit"
+          }
         },
         "dataset": {
           "$ref": "#/$defs/EvalDataset",
@@ -3165,6 +3195,13 @@
           "items": {
             "$ref": "#/$defs/EvalLink"
           }
+        },
+        "credits": {
+          "type": "array",
+          "description": "Who made the method, as the authors of its main paper (\"Gurnee et al.\"). Leave it out for a family of methods with no one author. Latest Updates shows them.",
+          "items": {
+            "$ref": "#/$defs/Credit"
+          }
         }
       }
     },
@@ -3237,6 +3274,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/EvalLink"
+          }
+        },
+        "credits": {
+          "type": "array",
+          "description": "Who made the variant, as the authors of its paper (\"Gao et al.\"). Leave it out for a baseline with no author. Latest Updates shows them.",
+          "items": {
+            "$ref": "#/$defs/Credit"
           }
         },
         "prompts": {

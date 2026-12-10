@@ -331,10 +331,12 @@ export function byDay<T extends DayEntry>(
  * that starts at the rows' text. `dated`: a date at the top of the
  * first row of each day, the rows indented under it and closer together; the hover color is only
  * under the date. `roomy`: with no `dated`, more space at the top of each row. `even`: with no
- * `dated`, the same space above and below each row. */
+ * `dated`, the same space above and below each row. `spaced`: with no `dated`, the line between
+ * rows that starts a tenth of the way in and stops at the text, more space between rows, and more
+ * above the first. */
 export function lined<T extends DayEntry>(
   content: (entry: T) => ReactNode,
-  { dated = false, roomy = false, even = false } = {},
+  { dated = false, roomy = false, even = false, spaced = false } = {},
 ) {
   function renderEntry(e: T, i: number, all: T[]) {
     const firstOfDay = !dated || i === 0 || all[i - 1].date !== e.date;
@@ -346,6 +348,8 @@ export function lined<T extends DayEntry>(
             'group/row pt-2 pr-4 pb-4 pl-5 not-first:before:absolute not-first:before:top-0 not-first:before:right-0 not-first:before:left-5 not-first:before:h-px not-first:before:bg-slate-100 first:pt-3 has-[[data-row-link]]:hover:bg-sky-50 sm:pr-5 sm:pl-6 sm:not-first:before:left-6',
             roomy && 'pt-3 first:pt-4',
             even && 'pt-3 pb-3',
+            spaced &&
+              'pt-4 pb-4 not-first:before:right-5 not-first:before:left-[10%] first:pt-6 sm:not-first:before:right-6 sm:not-first:before:left-[10%]',
           )}
         >
           {content(e)}

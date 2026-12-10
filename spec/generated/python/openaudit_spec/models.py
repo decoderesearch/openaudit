@@ -521,6 +521,18 @@ class EvalMaintainer(SpecModel):
     url: Url | None = None
 
 
+class Credit(SpecModel):
+    """
+    A person or group that we credit for a version, method or variant: who made it, or who suggested the change. Latest Updates shows the names.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(min_length=1)]
+    url: Url | None = None
+
+
 class RecommendedModel(SpecModel):
     """
     A model we recommend for one role in an eval, in place of its default. We tested it on some samples and its results agreed with the default model's results.
@@ -1559,6 +1571,10 @@ class Method(SpecModel):
     What the expert views say on balance: where they agree and where they disagree. Plain words, 50 words or fewer, with no names and no links.
     """
     links: list[EvalLink]
+    credits: list[Credit] | None = None
+    """
+    Who made the method, as the authors of its main paper ("Gurnee et al."). Leave it out for a family of methods with no one author. Latest Updates shows them.
+    """
 
 
 class MethodPrompt(SpecModel):
@@ -3164,7 +3180,15 @@ class EvalVersion(SpecModel):
     """
     whatsNew: Annotated[str | None, Field(max_length=400, min_length=1)] = None
     """
-    What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Not that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first.
+    What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Only what changed: not what stays the same, or that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first.
+    """
+    whatsNewMetric: Annotated[str | None, Field(min_length=1)] = None
+    """
+    The key of the metric that this version adds or changes. Latest Updates shows its top 3, with each one's change from the version before when that version has the metric. Left out: the headline metric.
+    """
+    credits: list[Credit] | None = None
+    """
+    Who made this version or suggested its change, when they are not the eval's maintainers (a public submission). Latest Updates shows "Version by" them. Leave it out otherwise.
     """
     dataset: EvalDataset | None = None
     """
@@ -3509,6 +3533,10 @@ class MethodVariant(SpecModel):
     Settings of this variant only, added to those of its method.
     """
     links: list[EvalLink]
+    credits: list[Credit] | None = None
+    """
+    Who made the variant, as the authors of its paper ("Gao et al."). Leave it out for a baseline with no author. Latest Updates shows them.
+    """
     prompts: list[MethodPrompt] | None = None
     """
     The prompts of a variant that is an LLM, as the judge prompt of a monitor.

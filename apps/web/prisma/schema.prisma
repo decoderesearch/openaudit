@@ -565,6 +565,10 @@ model EvalVersion {
   changes      String?
   // One or two plain sentences: what is new, for the home page's Latest Updates.
   whatsNew     String?
+  // The key of the metric that the version adds or changes; null: the headline.
+  whatsNewMetric String?
+  // `Credit[]`: who made the version or suggested its change, when not the eval's maintainers.
+  credits      Json      @default("[]")
   // `EvalDataset`, `ScoreDef[]`, `MetricDef[]`, `EvalRunner` and `SampleTerms` from the spec.
   dataset      Json?
   scores       Json      @default("[]")
@@ -668,6 +672,8 @@ model Method {
   expertSummary String?
   // `EvalLink[]` from the spec.
   links         Json     @default("[]")
+  // `Credit[]`: who made the method.
+  credits       Json     @default("[]")
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)
 
@@ -723,6 +729,8 @@ model MethodVariant {
   // `MethodParam[]`: settings of this variant only.
   params       Json            @default("[]")
   links        Json            @default("[]")
+  // `Credit[]`: who made the variant.
+  credits      Json            @default("[]")
   // `MethodPrompt[]` from the spec.
   prompts      Json            @default("[]")
   // private | unlisted | public

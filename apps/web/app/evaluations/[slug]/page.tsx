@@ -42,6 +42,7 @@ import {
   variantMedians,
 } from '@/lib/methods';
 import { shareMetadata } from '@/lib/og/meta';
+import { plainText } from '@/lib/org-research';
 import { releasedAfter } from '@/lib/release-dates';
 import { runAnchor } from '@/lib/run-anchor';
 import { getEval, modelPath, resultsForEval, savedPdf, type EvalResultView } from '@/lib/server/catalog';
@@ -61,6 +62,7 @@ import {
   type RunTally,
 } from '@/lib/server/runs';
 import { issueCounts } from '@/lib/server/sample-issues';
+import { firstSentence, versionTop } from '@/lib/server/site-events';
 import { getViewer, isAdmin } from '@/lib/server/viewer';
 import { topicPath } from '@/lib/topics';
 import { cn } from '@/lib/utils';
@@ -85,9 +87,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-/** "Version 1.2", with its release date when it is not the version. */
-const versionLabel = (v: { version: string; releasedDate?: string | null }) =>
-  `Version ${v.version}${v.releasedDate && v.releasedDate !== v.version ? ` (${v.releasedDate})` : ''}`;
+/** A version's changes in brief, a sentence each: its "what's new", else the first sentence of its
+ * changes. */
+const changeNotes = (v: { whatsNew?: string | null; changes?: string | null }) => {
+  const text = v.whatsNew ?? (v.changes ? firstSentence(plainText(v.changes)) : '');
+  return text
+    .split(/(?<=[.!?])\s+(?=[A-Z"(])/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+
+/** "Version 1.2". */
+const versionLabel = (v: { version: string }) => `Version ${v.version}`;
 
 /** The eyebrow over the title: what the eval tests. */
 const EYEBROWS: Record<string, string> = {
@@ -108,12 +119,21 @@ export default async function EvalPage({ params, searchParams }: Props) {
   const shown = (methodEval && versions.find((v) => v.version === sp.version)) || newest;
   const old = !!shown && shown !== newest;
   const links = splitLinks(e.links);
+  // Each version's top 3 on the metric it changed, for the Changelog menu.
+  const tops =
+    methodEval && versions.length > 1
+      ? await Promise.all(versions.map((_, i) => versionTop(e.slug, versions, i).catch(() => undefined)))
+      : [];
   const versionLinks = methodEval
     ? versions.map((v, i) => ({
-        label: versionLabel(v).replace(/^Version /, ''),
+        label: v.version,
+        date: monthYear(v.releasedDate),
+        by: v.credits?.map((c) => c.name).join(', ') || undefined,
         href: i === 0 ? path : `${path}?version=${encodeURIComponent(v.version)}`,
         current: v === shown,
         latest: i === 0,
+        notes: changeNotes(v),
+        top: tops[i],
       }))
     : undefined;
   const [results, allRuns, newer, methods, suite, samples, ranked, issues, viewer] = await Promise.all([
@@ -213,23 +233,11 @@ export default async function EvalPage({ params, searchParams }: Props) {
   const date = monthYear(versionDate(versions));
   // With authors, the paper is a link on their names and in Links, not a button.
   const paperByAuthor = !!links.paper && !!authors;
-  // A methods eval shows its version in place of the date: a menu of its versions, when it has more
-  // than one.
-  const versionText =
-    methodEval &&
-    shown &&
-    (versionLinks && versions.length > 1 ? (
-      <VersionHistory
-        path={path}
-        current={null}
-        latest={null}
-        versions={[]}
-        links={{ title: 'Evaluation version', items: versionLinks }}
-        label={versionLabel(shown)}
-      />
-    ) : (
-      versionLabel(shown)
-    ));
+  // A methods eval shows its version in place of the date. With more than one version, the
+  // Changelog button (a menu of its versions) takes the place of the Specifications button, which
+  // goes in the byline as text.
+  const changelog = !!(methodEval && shown && versionLinks && versions.length > 1);
+  const versionText = methodEval && shown && !changelog && versionLabel(shown);
   const byline = [
     suite && suite._count.evals > 1 && (
       <Link href={suitePath(suite.slug)} className="font-medium text-sky-800 hover:underline">
@@ -251,7 +259,7 @@ export default async function EvalPage({ params, searchParams }: Props) {
       ) : (
         authors
       )),
-    methodEval ? versionText : date,
+    changelog ? <EvalSpecsMenu eval={e} version={shown} plain /> : methodEval ? versionText : date,
   ].filter(Boolean);
   // A methods eval is "for" its method; with more than one, for its topics (no links), when it has some.
   const topicLinks = f.topics.map((t) => ({ label: TOPIC_LABELS[t] ?? t }));
@@ -411,7 +419,18 @@ export default async function EvalPage({ params, searchParams }: Props) {
             <div className="flex flex-wrap gap-2 sm:justify-end">
               {links.demo && <NeuronpediaButton link={links.demo} />}
               {links.paper && !paperByAuthor && <PaperButton link={links.paper} />}
-              <EvalSpecsMenu eval={e} version={shown} />
+              {changelog ? (
+                <VersionHistory
+                  path={path}
+                  current={null}
+                  latest={null}
+                  versions={[]}
+                  links={{ title: 'Evaluation version', items: versionLinks! }}
+                  button={`Changelog: ${versionLabel(shown!)}`}
+                />
+              ) : (
+                <EvalSpecsMenu eval={e} version={shown} />
+              )}
               {(paperByAuthor || links.rest.length > 0) && (
                 <LinksMenu links={paperByAuthor ? [links.paper!, ...links.rest] : links.rest} />
               )}

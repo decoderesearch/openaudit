@@ -62,7 +62,7 @@ The parts:
   models, with its source).
 - A new version (put it first in `versions`): `changes` and `whatsNew`, as in `ADD_AN_EVAL.md`
   (step 4). `whatsNew` is 1 or 2 plain sentences on what is new, for the home page's Latest
-  Updates, not that the eval was run again.
+  Updates: only what changed, not what stays the same or that the eval was run again.
 
 Check the file:
 

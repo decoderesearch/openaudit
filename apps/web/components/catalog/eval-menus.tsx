@@ -8,7 +8,7 @@ import type { Direction, Eval, EvalVersion, MetricDef } from '@openaudit/spec';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ClipboardList, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 
-// The Specifications menu at the top right of an eval page.
+// The Specifications menu of an eval page: a button at the top right, or plain text in the byline.
 
 const label = (v: string) => v.replaceAll('_', ' ');
 const HEAD = 'text-[10px] font-semibold tracking-wide text-slate-500 uppercase';
@@ -17,20 +17,30 @@ function Menu({
   name,
   icon: Icon,
   className,
+  plain = false,
   children,
 }: {
   name: string;
   icon: LucideIcon;
   className?: string;
+  /** Plain text with a caret, in place of a button. */
+  plain?: boolean;
   children: ReactNode;
 }) {
   return (
     <Popover>
-      <PopoverTrigger className={ACTION}>
-        <Icon aria-hidden />
-        {name}
-        <ChevronDown aria-hidden />
-      </PopoverTrigger>
+      {plain ? (
+        <PopoverTrigger className="inline-flex items-center gap-x-0.5 hover:text-slate-700 [&[data-state=open]>svg]:rotate-180">
+          {name}
+          <ChevronDown className="size-3" aria-hidden />
+        </PopoverTrigger>
+      ) : (
+        <PopoverTrigger className={ACTION}>
+          <Icon aria-hidden />
+          {name}
+          <ChevronDown aria-hidden />
+        </PopoverTrigger>
+      )}
       <PopoverContent
         align="end"
         collisionPadding={8}
@@ -190,8 +200,17 @@ function MetricGroups({ version }: { version: EvalVersion }) {
 }
 
 /** "Specifications": the eval's long description, its version, facets and maintainers, the
- * version's dataset and runner, then its scores and metrics. */
-export function EvalSpecsMenu({ eval: e, version }: { eval: Eval; version?: EvalVersion }) {
+ * version's dataset and runner, then its scores and metrics. `plain`: plain text with a caret, as in
+ * a byline. */
+export function EvalSpecsMenu({
+  eval: e,
+  version,
+  plain = false,
+}: {
+  eval: Eval;
+  version?: EvalVersion;
+  plain?: boolean;
+}) {
   const f = e.facets;
   const topics = f.topics.map((t, i) => (
     <Fragment key={t}>
@@ -223,7 +242,7 @@ export function EvalSpecsMenu({ eval: e, version }: { eval: Eval; version?: Eval
   ];
   const dataset = version?.dataset;
   return (
-    <Menu name="Specifications" icon={ClipboardList} className="w-[28rem] gap-y-0 p-0">
+    <Menu name="Specifications" icon={ClipboardList} plain={plain} className="w-[28rem] gap-y-0 p-0">
       <div className="flex flex-col gap-y-3 p-3 text-[11px]">
         {e.description && (
           <div>

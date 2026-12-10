@@ -12,6 +12,7 @@ import { RunLink, type PdfDocument } from '@/components/pdf-viewer';
 import { useNewEval } from '@/components/runs/new-eval-context';
 import { SampleLabel } from '@/components/sample-label';
 import { FlagLabel } from '@/components/snippet-summary';
+import { TopThree } from '@/components/top-three';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -26,6 +27,7 @@ import type { Place } from '@/lib/leaders';
 import { isCounted, SEVERITIES, SEVERITY_COLORS } from '@/lib/openaudit-card';
 import type { RowState } from '@/lib/runs/eval-table';
 import { sampleLabel } from '@/lib/sample-label';
+import type { FeedTop } from '@/lib/server/site-events';
 import { cn } from '@/lib/utils';
 import type { Topic } from '@openaudit/spec';
 import {
@@ -33,6 +35,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   History as HistoryIcon,
   Lock,
   MessageSquareWarning,
@@ -45,12 +48,24 @@ export type VersionOption = { number: number; status: string; date: string; aggr
 
 const HISTORY_TITLE = 'py-1 text-[10px] font-semibold tracking-wide text-slate-500 uppercase';
 
-/** A version that is not a card version, such as an eval version: a link. */
-export type HistoryLink = { label: string; href: string; current: boolean; latest: boolean };
+/** A version that is not a card version, such as an eval version: a link. `date`: when it came out
+ * ("Dec 2026"). `by`: who it is credited to. `notes`: its changes in brief, a bullet each under it.
+ * `top`: the top 3 on the metric it changed, as in Latest Updates. */
+export type HistoryLink = {
+  label: string;
+  href: string;
+  current: boolean;
+  latest: boolean;
+  date?: string;
+  by?: string;
+  notes?: string[];
+  top?: FeedTop;
+};
 
 /** The "History" menu: the newest published is the default; another opens with `?v=<n>`. `links`:
  * a section above the card versions, titled `links.title`. `label`: plain text with a caret in
- * place of the History button. */
+ * place of the History button. `button`: the button's text in place of "History", with the
+ * changelog icon. */
 export function VersionHistory({
   path,
   current,
@@ -58,6 +73,7 @@ export function VersionHistory({
   versions,
   links,
   label,
+  button,
 }: {
   path: string;
   current: number | null;
@@ -65,6 +81,7 @@ export function VersionHistory({
   versions: VersionOption[];
   links?: { title: string; items: HistoryLink[] };
   label?: ReactNode;
+  button?: string;
 }) {
   const router = useRouter();
   return (
@@ -76,20 +93,44 @@ export function VersionHistory({
         </DropdownMenuTrigger>
       ) : (
         <DropdownMenuTrigger className={ACTION}>
-          <HistoryIcon aria-hidden />
-          History
+          {button ? <ClipboardList aria-hidden /> : <HistoryIcon aria-hidden />}
+          {button ?? 'History'}
           <ChevronDown aria-hidden />
         </DropdownMenuTrigger>
       )}
-      <DropdownMenuContent align={label ? 'start' : 'end'}>
+      <DropdownMenuContent
+        align={label ? 'start' : 'end'}
+        className={cn(
+          links?.items.some((l) => l.top) &&
+            'max-h-[min(28rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto overscroll-contain',
+        )}
+      >
         {links && (
           <>
             <DropdownMenuLabel className={HISTORY_TITLE}>{links.title}</DropdownMenuLabel>
             {links.items.map((l) => (
-              <DropdownMenuItem key={l.href} onSelect={() => router.push(l.href)} className="text-xs">
-                <Check className={cn('size-3.5', !l.current && 'invisible')} aria-hidden />
-                <span className="tabular-nums">{l.label}</span>
-                {l.latest && <span className="ml-auto pl-2 text-emerald-700">Latest</span>}
+              <DropdownMenuItem
+                key={l.href}
+                onSelect={() => router.push(l.href)}
+                className="max-w-[min(24rem,calc(100vw-2rem))] items-start py-2.5 text-xs"
+              >
+                <Check className={cn('mt-0.5 size-3.5 shrink-0', !l.current && 'invisible')} aria-hidden />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-baseline">
+                    <span className="whitespace-nowrap tabular-nums">{l.label}</span>
+                    {l.date && <span className="ml-1.5 whitespace-nowrap text-slate-400">{l.date}</span>}
+                    {l.latest && <span className="ml-auto pl-2 text-emerald-700">Latest</span>}
+                  </span>
+                  {l.by && <span className="text-[11px] text-slate-400">Version by {l.by}</span>}
+                  {!!l.notes?.length && (
+                    <ul className="mt-0.5 mb-0.5 list-disc pl-3.5 text-[11px]/snug text-slate-500 marker:text-slate-300">
+                      {l.notes.map((n) => (
+                        <li key={n}>{n}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {l.top && <TopThree top={l.top} plain className="mt-1.5 mb-2" />}
+                </span>
               </DropdownMenuItem>
             ))}
             {versions.length > 0 && <DropdownMenuSeparator />}

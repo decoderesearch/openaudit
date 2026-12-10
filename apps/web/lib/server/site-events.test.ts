@@ -5,9 +5,16 @@ const db = vi.hoisted(() => ({
   model: { findMany: vi.fn() },
   eval: { findMany: vi.fn() },
   method: { findMany: vi.fn() },
+  evalVersion: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
 }));
 vi.mock('@/lib/db', () => ({ prisma: db }));
+vi.mock('@/lib/server/methods', () => ({ getEvalBoard: vi.fn() }));
+vi.mock('@/lib/server/snippet-feed', () => ({
+  snippetFeed: vi.fn(async () => [
+    { href: '/org/model', evals: [{}, {}], meter: 40, judges: null, counts: { high: 1, medium: 2, low: 3 } },
+  ]),
+}));
 vi.mock('@/lib/server/ttl-cache', () => ({ ttlCache: (load: () => unknown) => load }));
 const bench = (slug: string, hrefs: string[]) => ({
   slug,
@@ -27,7 +34,7 @@ vi.mock('@/lib/server/method-benchmarks', () => ({
   ]),
 }));
 
-const { siteFeedPage } = await import('./site-events');
+const { siteFeedPage, variantResults } = await import('./site-events');
 
 let n = 0;
 const event = (kind: string, refs: Record<string, string>, data: object = {}, at = '2026-11-03T10:00:00Z') => ({
@@ -50,7 +57,7 @@ function rows(events: ReturnType<typeof event>[]) {
   db.siteEvent.findMany.mockResolvedValue(events);
   db.model.findMany.mockResolvedValue([{ source: 'hf', name: 'org/model', displayName: 'Model' }]);
   db.eval.findMany.mockResolvedValue([
-    { slug: 'ev', displayName: 'Eval', summary: 'An eval.', subjects: ['model'] },
+    { slug: 'ev', displayName: 'Eval', summary: 'An eval.', subjects: ['model'], maintainers: [{ name: 'Lab' }] },
     { slug: 'b1', displayName: 'B1', summary: null, subjects: ['method'] },
     { slug: 'mx', displayName: 'MX', summary: null, subjects: ['method'] },
   ]);
@@ -64,12 +71,30 @@ function rows(events: ReturnType<typeof event>[]) {
       displayName: 'Probes',
       tagline: 'Read activations.',
       summary: 'Long.',
+      credits: [],
       variants: [
-        { slug: 'x', displayName: 'X', summary: null },
-        { slug: 'dyl', displayName: 'DYL', summary: null },
+        { slug: 'x', displayName: 'X', summary: null, credits: [] },
+        { slug: 'dyl', displayName: 'DYL', summary: null, credits: [{ name: 'Cooney et al.' }] },
       ],
     },
   ]);
+  // Version 3 is by someone other than the eval's authors.
+  const version = (v: string, credits: object[] = []) => ({
+    id: `v${v}`,
+    evalId: 'e',
+    version: v,
+    status: 'published',
+    scores: [],
+    metrics: [],
+    credits,
+    eval: { slug: 'ev' },
+    ...Object.fromEntries(
+      ['releasedDate', 'changes', 'whatsNew', 'whatsNewMetric', 'dataset', 'runner', 'sampleTerms', 'methodSetup'].map(
+        (k) => [k, null],
+      ),
+    ),
+  });
+  db.evalVersion.findMany.mockResolvedValue([version('2'), version('3', [{ name: 'Sam', url: 'https://x' }])]);
 }
 
 describe('siteFeedPage', () => {
@@ -101,10 +126,16 @@ describe('siteFeedPage', () => {
     const { entries, more } = await siteFeedPage(0);
     expect(more).toBe(false);
     expect(entries).toMatchObject([
-      { kind: 'model_audited', title: 'Model', href: '/org/model', date: '2026-11-03' },
-      { kind: 'new_eval', title: 'Eval', eval: 'ev', href: '/evaluations/ev', text: 'An eval.' },
-      { kind: 'new_eval_version', version: '2', text: 'Adds more samples.' },
-      { kind: 'new_eval_version', version: '3', text: 'A new metric.' },
+      {
+        kind: 'model_audited',
+        title: 'Model',
+        href: '/org/model',
+        date: '2026-11-03',
+        audit: { evals: 2, meter: 40, judges: null, flagged: 6 },
+      },
+      { kind: 'new_eval', title: 'Eval', eval: 'ev', href: '/evaluations/ev', by: 'Lab', text: 'An eval.' },
+      { kind: 'new_eval_version', version: '2', by: 'Lab', versionBy: undefined, text: 'Adds more samples.' },
+      { kind: 'new_eval_version', version: '3', by: 'Lab', versionBy: 'Sam', text: 'A new metric.' },
       {
         kind: 'new_method',
         href: '/methods/probes',
@@ -118,14 +149,15 @@ describe('siteFeedPage', () => {
       {
         kind: 'new_variant',
         title: 'DYL',
+        by: 'Cooney et al.',
         method: { label: 'Probes', href: '/methods/probes' },
         results: [
-          { slug: 'b2', label: 'B2', place: 1, of: 2, score: '0.9' },
-          { slug: 'b3', label: 'B3', place: 1, of: 2, score: '0.9' },
-          { slug: 'b1', label: 'B1', place: 2, of: 2, score: '0.8' },
+          { slug: 'b2', label: 'B2', place: 1, of: 2 },
+          { slug: 'b3', label: 'B3', place: 1, of: 2 },
+          { slug: 'b1', label: 'B1', place: 2, of: 2 },
         ],
       },
-      { kind: 'new_leader', metric: 'AUROC', new: { label: 'B' }, old: { label: 'A' } },
+      { kind: 'new_leader', new: { label: 'B' }, old: { label: 'A' } },
     ]);
   });
 
@@ -173,5 +205,21 @@ describe('siteFeedPage', () => {
     const first = await siteFeedPage(0, 2);
     const last = await siteFeedPage(4, 2);
     expect([first.entries.length, first.more, last.entries.length, last.more]).toEqual([2, true, 1, false]);
+  });
+});
+
+describe('variantResults', () => {
+  it('gives a baseline the place it would take, of the ranked ones and it', () => {
+    const b = {
+      slug: 'bench',
+      label: 'Bench',
+      href: '/evaluations/bench',
+      topic: null,
+      metric: 'Score',
+      ranked: ['/a', '/b'].map((href) => ({ label: href, href, score: '1', bar: null })),
+      baselines: [{ href: '/base', place: 2 }],
+    };
+    expect(variantResults([b], '/base')).toEqual([{ slug: 'bench', label: 'Bench', place: 2, of: 3, baseline: true }]);
+    expect(variantResults([b], '/b')).toEqual([{ slug: 'bench', label: 'Bench', place: 2, of: 2 }]);
   });
 });

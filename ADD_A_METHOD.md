@@ -56,7 +56,11 @@ changes (for example "TopK removes the L1 penalty and its shrinkage"), with its 
 weights. Do not repeat what is true for all variants.
 
 Each variant has `slug`, `displayName`, `aliases` (the names that sources use), `access`, `summary`,
-`baseline` (`true` for a reference that does not get a rank), `params` and `links`. Use `components`
+`baseline` (`true` for a reference that does not get a rank), `params` and `links`. Give `credits`
+too: the authors of the variant's paper, as its link title names them, with the paper's URL
+(`[{ "name": "Gao et al.", "url": "https://arxiv.org/abs/2406.04093" }]`). Latest Updates shows
+them. Leave it out for a baseline with no author. A method gets `credits` only when one paper made
+it; a family of methods (SAEs, probes) has none. Use `components`
 and `supersedes` only when a variant is made of others, or replaces one.
 
 The site finds methods from the database, so its pages need no list in the code. Only a method that takes submissions needs one: its entry in `HARNESSES` (`apps/web/lib/submissions.ts`).

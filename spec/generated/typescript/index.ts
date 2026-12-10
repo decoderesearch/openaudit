@@ -722,9 +722,17 @@ export interface EvalVersion {
    */
   changes?: string;
   /**
-   * What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Not that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first.
+   * What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new metric, setting, item set or scoring change, and its effect on the scores if it has one. Only what changed: not what stays the same, or that the eval was run again. The home page's Latest Updates shows it. Write it for each version after the first.
    */
   whatsNew?: string;
+  /**
+   * The key of the metric that this version adds or changes. Latest Updates shows its top 3, with each one's change from the version before when that version has the metric. Left out: the headline metric.
+   */
+  whatsNewMetric?: string;
+  /**
+   * Who made this version or suggested its change, when they are not the eval's maintainers (a public submission). Latest Updates shows "Version by" them. Leave it out otherwise.
+   */
+  credits?: Credit[];
   /**
    * Left out for `lab_internal` evals.
    */
@@ -737,6 +745,13 @@ export interface EvalVersion {
    * Only for evals whose subjects are methods.
    */
   methodSetup?: MethodEvalSetup;
+}
+/**
+ * A person or group that we credit for a version, method or variant: who made it, or who suggested the change. Latest Updates shows the names.
+ */
+export interface Credit {
+  name: string;
+  url?: Url;
 }
 /**
  * The source's terms on showing its samples, and our rule for them. Left out: `open`.
@@ -2114,6 +2129,10 @@ export interface Method {
    */
   expertSummary?: string;
   links: EvalLink[];
+  /**
+   * Who made the method, as the authors of its main paper ("Gurnee et al."). Leave it out for a family of methods with no one author. Latest Updates shows them.
+   */
+  credits?: Credit[];
 }
 /**
  * One setting that artifacts of a method can have (`width`, `judgeModel`). A key keeps its meaning for all variants of the method.
@@ -2168,6 +2187,10 @@ export interface MethodVariant {
    */
   params: MethodParam[];
   links: EvalLink[];
+  /**
+   * Who made the variant, as the authors of its paper ("Gao et al."). Leave it out for a baseline with no author. Latest Updates shows them.
+   */
+  credits?: Credit[];
   /**
    * The prompts of a variant that is an LLM, as the judge prompt of a monitor.
    */

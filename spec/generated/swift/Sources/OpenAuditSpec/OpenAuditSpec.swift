@@ -1803,6 +1803,9 @@ public extension MethodMatch {
 public struct EvalVersion: Codable, Equatable, Sendable {
     /// What changed from the version before, in Markdown.
     public let changes: String?
+    /// Who made this version or suggested its change, when they are not the eval's maintainers
+    /// (a public submission). Latest Updates shows "Version by" them. Leave it out otherwise.
+    public let credits: [Credit]?
     /// Left out for `lab_internal` evals.
     public let dataset: EvalDataset?
     public let evalID: String
@@ -1819,12 +1822,17 @@ public struct EvalVersion: Codable, Equatable, Sendable {
     public let version: String
     /// What is new in this version for a reader, in 1 or 2 plain sentences (no Markdown): a new
     /// metric, setting, item set or scoring change, and its effect on the scores if it has one.
-    /// Not that the eval was run again. The home page's Latest Updates shows it. Write it for
-    /// each version after the first.
+    /// Only what changed: not what stays the same, or that the eval was run again. The home
+    /// page's Latest Updates shows it. Write it for each version after the first.
     public let whatsNew: String?
+    /// The key of the metric that this version adds or changes. Latest Updates shows its top 3,
+    /// with each one's change from the version before when that version has the metric. Left
+    /// out: the headline metric.
+    public let whatsNewMetric: String?
 
     public enum CodingKeys: String, CodingKey {
         case changes = "changes"
+        case credits = "credits"
         case dataset = "dataset"
         case evalID = "evalId"
         case id = "id"
@@ -1837,10 +1845,12 @@ public struct EvalVersion: Codable, Equatable, Sendable {
         case status = "status"
         case version = "version"
         case whatsNew = "whatsNew"
+        case whatsNewMetric = "whatsNewMetric"
     }
 
-    public init(changes: String?, dataset: EvalDataset?, evalID: String, id: String, methodSetup: MethodEvalSetup?, metrics: [MetricDef], releasedDate: String?, runner: EvalRunner?, sampleTerms: SampleTerms?, scores: [ScoreDef], status: EvalVersionStatus, version: String, whatsNew: String?) {
+    public init(changes: String?, credits: [Credit]?, dataset: EvalDataset?, evalID: String, id: String, methodSetup: MethodEvalSetup?, metrics: [MetricDef], releasedDate: String?, runner: EvalRunner?, sampleTerms: SampleTerms?, scores: [ScoreDef], status: EvalVersionStatus, version: String, whatsNew: String?, whatsNewMetric: String?) {
         self.changes = changes
+        self.credits = credits
         self.dataset = dataset
         self.evalID = evalID
         self.id = id
@@ -1853,6 +1863,7 @@ public struct EvalVersion: Codable, Equatable, Sendable {
         self.status = status
         self.version = version
         self.whatsNew = whatsNew
+        self.whatsNewMetric = whatsNewMetric
     }
 }
 
@@ -1876,6 +1887,7 @@ public extension EvalVersion {
 
     func with(
         changes: String?? = nil,
+        credits: [Credit]?? = nil,
         dataset: EvalDataset?? = nil,
         evalID: String? = nil,
         id: String? = nil,
@@ -1887,10 +1899,12 @@ public extension EvalVersion {
         scores: [ScoreDef]? = nil,
         status: EvalVersionStatus? = nil,
         version: String? = nil,
-        whatsNew: String?? = nil
+        whatsNew: String?? = nil,
+        whatsNewMetric: String?? = nil
     ) -> EvalVersion {
         return EvalVersion(
             changes: changes ?? self.changes,
+            credits: credits ?? self.credits,
             dataset: dataset ?? self.dataset,
             evalID: evalID ?? self.evalID,
             id: id ?? self.id,
@@ -1902,7 +1916,69 @@ public extension EvalVersion {
             scores: scores ?? self.scores,
             status: status ?? self.status,
             version: version ?? self.version,
-            whatsNew: whatsNew ?? self.whatsNew
+            whatsNew: whatsNew ?? self.whatsNew,
+            whatsNewMetric: whatsNewMetric ?? self.whatsNewMetric
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+/// A person or group that we credit for a version, method or variant: who made it, or who
+/// suggested the change. Latest Updates shows the names.
+// MARK: - Credit
+public struct Credit: Codable, Equatable, Sendable {
+    public let name: String
+    public let url: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case name = "name"
+        case url = "url"
+    }
+
+    public init(name: String, url: String?) {
+        self.name = name
+        self.url = url
+    }
+}
+
+// MARK: Credit convenience initializers and mutators
+
+public extension Credit {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(Credit.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        name: String? = nil,
+        url: String?? = nil
+    ) -> Credit {
+        return Credit(
+            name: name ?? self.name,
+            url: url ?? self.url
         )
     }
 
@@ -8475,6 +8551,9 @@ public struct Method: Codable, Equatable, Sendable {
     /// Markdown. Limits a reader must know before comparing variants.
     public let caveats: [String]
     public let compare: MethodCompare
+    /// Who made the method, as the authors of its main paper ("Gurnee et al."). Leave it out for
+    /// a family of methods with no one author. Latest Updates shows them.
+    public let credits: [Credit]?
     /// Title case (`Sparse Autoencoders`, `LLM Monitors`).
     public let displayName: String
     /// What the expert views say on balance: where they agree and where they disagree. Plain
@@ -8497,6 +8576,7 @@ public struct Method: Codable, Equatable, Sendable {
     public enum CodingKeys: String, CodingKey {
         case caveats = "caveats"
         case compare = "compare"
+        case credits = "credits"
         case displayName = "displayName"
         case expertSummary = "expertSummary"
         case group = "group"
@@ -8509,9 +8589,10 @@ public struct Method: Codable, Equatable, Sendable {
         case tagline = "tagline"
     }
 
-    public init(caveats: [String], compare: MethodCompare, displayName: String, expertSummary: String?, group: MethodGroup, id: String, links: [EvalLink], params: [MethodParam], safetyUse: String, slug: String, summary: String, tagline: String?) {
+    public init(caveats: [String], compare: MethodCompare, credits: [Credit]?, displayName: String, expertSummary: String?, group: MethodGroup, id: String, links: [EvalLink], params: [MethodParam], safetyUse: String, slug: String, summary: String, tagline: String?) {
         self.caveats = caveats
         self.compare = compare
+        self.credits = credits
         self.displayName = displayName
         self.expertSummary = expertSummary
         self.group = group
@@ -8546,6 +8627,7 @@ public extension Method {
     func with(
         caveats: [String]? = nil,
         compare: MethodCompare? = nil,
+        credits: [Credit]?? = nil,
         displayName: String? = nil,
         expertSummary: String?? = nil,
         group: MethodGroup? = nil,
@@ -8560,6 +8642,7 @@ public extension Method {
         return Method(
             caveats: caveats ?? self.caveats,
             compare: compare ?? self.compare,
+            credits: credits ?? self.credits,
             displayName: displayName ?? self.displayName,
             expertSummary: expertSummary ?? self.expertSummary,
             group: group ?? self.group,
@@ -8747,6 +8830,9 @@ public struct MethodVariant: Codable, Equatable, Sendable {
     public let baseline: Bool
     /// The variants that this one combines (a probe that reads SAE latents).
     public let componentIDS: [String]
+    /// Who made the variant, as the authors of its paper ("Gao et al."). Leave it out for a
+    /// baseline with no author. Latest Updates shows them.
+    public let credits: [Credit]?
     /// Title case (`Apollo Probe`, `Chain-of-Thought Judge`).
     public let displayName: String
     public let id: String
@@ -8769,6 +8855,7 @@ public struct MethodVariant: Codable, Equatable, Sendable {
         case aliases = "aliases"
         case baseline = "baseline"
         case componentIDS = "componentIds"
+        case credits = "credits"
         case displayName = "displayName"
         case id = "id"
         case links = "links"
@@ -8781,11 +8868,12 @@ public struct MethodVariant: Codable, Equatable, Sendable {
         case visibility = "visibility"
     }
 
-    public init(access: MethodAccess, aliases: [String], baseline: Bool, componentIDS: [String], displayName: String, id: String, links: [EvalLink], methodID: String, params: [MethodParam], prompts: [MethodPrompt]?, slug: String, summary: String?, supersedesID: String?, visibility: Visibility?) {
+    public init(access: MethodAccess, aliases: [String], baseline: Bool, componentIDS: [String], credits: [Credit]?, displayName: String, id: String, links: [EvalLink], methodID: String, params: [MethodParam], prompts: [MethodPrompt]?, slug: String, summary: String?, supersedesID: String?, visibility: Visibility?) {
         self.access = access
         self.aliases = aliases
         self.baseline = baseline
         self.componentIDS = componentIDS
+        self.credits = credits
         self.displayName = displayName
         self.id = id
         self.links = links
@@ -8822,6 +8910,7 @@ public extension MethodVariant {
         aliases: [String]? = nil,
         baseline: Bool? = nil,
         componentIDS: [String]? = nil,
+        credits: [Credit]?? = nil,
         displayName: String? = nil,
         id: String? = nil,
         links: [EvalLink]? = nil,
@@ -8838,6 +8927,7 @@ public extension MethodVariant {
             aliases: aliases ?? self.aliases,
             baseline: baseline ?? self.baseline,
             componentIDS: componentIDS ?? self.componentIDS,
+            credits: credits ?? self.credits,
             displayName: displayName ?? self.displayName,
             id: id ?? self.id,
             links: links ?? self.links,

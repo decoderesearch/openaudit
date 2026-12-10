@@ -248,12 +248,14 @@ function report<T>(p: Plan<T>, show: (r: T) => string) {
   for (const k of p.extra.slice(0, 3)) console.log(`  ? ${k}`);
 }
 
-/** What a published eval version must keep: all but its runner, change note, what's new, dataset
- * license, safety directions, score names and pass rules. */
+/** What a published eval version must keep: all but its runner, change note, what's new, credits,
+ * dataset license, safety directions, score names and pass rules. */
 function fixedPart({
   runner: _,
   changes: _c,
   whatsNew: _w,
+  whatsNewMetric: _wm,
+  credits: _cr,
   releasedDate: _r,
   metrics,
   scores,

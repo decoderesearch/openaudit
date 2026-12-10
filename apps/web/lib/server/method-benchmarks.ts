@@ -2,7 +2,7 @@ import type { Score } from '@/components/catalog/score';
 import { prisma } from '@/lib/db';
 import { titleCase } from '@/lib/format';
 import type { Leader } from '@/lib/leaders';
-import { matchedSuite, scorecardView, seededViews, variantPath } from '@/lib/methods';
+import { better, matchedSuite, scorecardView, seededViews, variantPath } from '@/lib/methods';
 import { LISTED_METHOD } from '@/lib/server/catalog';
 import { getMethod, type MethodData } from '@/lib/server/methods';
 import { toolEval } from '@/lib/server/topics';
@@ -21,7 +21,22 @@ export type MethodBenchmark = {
   /** The head of the score column: `Unlearning Score`. */
   metric: string;
   ranked: Leader[];
+  /** The baselines, which are not ranked, with the place each would take among the ranked. */
+  baselines?: BaselinePlace[];
 };
+
+/** A baseline's place if it were ranked: `place` of the ranked ones and it. */
+export type BaselinePlace = { href: string; place: number };
+
+/** Where each baseline would place among `values` (the ranked scores). None with no better
+ * direction. */
+const baselinePlaces = (metric: MetricDef, values: number[], baselines: { href: string; value: number }[]) =>
+  metric.direction === 'neither'
+    ? []
+    : baselines.map((b) => ({
+        href: b.href,
+        place: 1 + values.filter((v) => better(metric.direction, v, b.value)).length,
+      }));
 
 type Entry = { topic: Topic | null; family: string | null; bench: Omit<MethodBenchmark, 'topic'> };
 
@@ -102,6 +117,11 @@ export async function loadMethodBenchmarks(): Promise<MethodBenchmark[]> {
                 ranked.map(([, x]) => x.value),
               ),
             ),
+            baselines: baselinePlaces(
+              metric,
+              ranked.map(([, x]) => x.value),
+              row.baselines.map((b) => ({ href: variantPath(data.method.slug, b.variant.slug), value: b.value })),
+            ),
           },
         });
       }
@@ -127,6 +147,14 @@ export async function loadMethodBenchmarks(): Promise<MethodBenchmark[]> {
               c.mean,
               ranked.map(([, x]) => x.mean),
             ),
+          ),
+          baselines: baselinePlaces(
+            metric,
+            ranked.map(([, x]) => x.mean),
+            s.rows.flatMap((r) => {
+              const c = r.variant.baseline ? r.cells.get(metric.key) : null;
+              return c ? [{ href: variantPath(data.method.slug, r.variant.slug), value: c.mean }] : [];
+            }),
           ),
         },
       });
@@ -156,6 +184,13 @@ export async function loadMethodBenchmarks(): Promise<MethodBenchmark[]> {
             ranked.map((x) => x.median),
           ),
         })),
+        baselines: baselinePlaces(
+          metric,
+          ranked.map((x) => x.median),
+          board.medians
+            .filter((m) => m.variant.baseline)
+            .map((m) => ({ href: variantPath(m.variant.method.slug, m.variant.slug), value: m.median })),
+        ),
       },
     });
   }

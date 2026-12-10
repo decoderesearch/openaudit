@@ -104,17 +104,27 @@ pnpm seed:import --only evals --apply    # writes; only with the user's OK
 ```
 
 The dry run must show only the new eval. A published version can change only its runner, change
-note, `whatsNew`, dataset license, safety directions, `attemptName`, `attemptScale`, `pass` rules,
-new scores and new metrics. For other changes, add a new version.
+note, `whatsNew`, `whatsNewMetric`, `credits`, dataset license, safety directions, `attemptName`, `attemptScale`,
+`pass` rules, new scores and new metrics. For other changes, add a new version.
 
 Each version after the first has `changes` (what changed from the version before, in Markdown) and
 `whatsNew`: 1 or 2 plain sentences, under 400 characters, that the home page's Latest Updates shows.
 Say what is new for a reader: a new metric, setting, item set or scoring rule, and its effect on the
-scores if it has one. Do not say that the eval was run again, and do not repeat the setup. Example:
-"A new secondary metric, deduped recall@10: each word counts once in a lens's top 10, however many
-surface forms it has. The headline recall@10 does not change." The dry run warns about a new version
-with no `whatsNew`. You can change `whatsNew` of a published version: the import updates its Latest
-Updates text.
+scores if it has one. Say only what changed: not what stays the same (the headline score, the
+ranking, the items), that the eval was run again, or the setup. Example: "A new secondary metric,
+deduped recall@10: each word counts once in a lens's top 10, however many surface forms it has."
+The dry run warns about a new version with no `whatsNew`. You can change `whatsNew` of a published
+version: the import updates its Latest Updates text.
+
+Latest Updates also shows the top 3 of a methods eval's new version, with each one's change from
+the version before. It uses the headline metric. When the version adds a metric, or changes one
+that is not the headline, give its key as `whatsNewMetric`.
+
+When someone other than the eval's maintainers made the version or suggested its change (a public
+submission that asks for credit), give the version `credits`: `[{ "name": "...", "url": "..." }]`,
+as the submission's "Credit Me As" and "Credit Link" give them. Latest Updates shows "Version by"
+them after the eval's authors. Leave `credits` out for our own versions, and when the submission
+asks for no credit.
 
 ## 5. Make a test run
 
