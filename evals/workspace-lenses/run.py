@@ -87,6 +87,62 @@ class PythonLens:
         return self.inner.transport(residual, layer)
 
 
+def load_model(
+    model_name: str,
+    attn_implementation: str | None = None,
+    device_map: str | None = None,
+    experts_implementation: str | None = None,
+    dequantize_fp8: bool = False,
+):
+    """The model as a LensModel, with jpp_lens's `get_hf_model`. That loads with
+    AutoModelForCausalLM, which has no class for some image-text checkpoints (Mistral 3.1:
+    `Mistral3Config`). Those load here with AutoModelForImageTextToText instead, the same way
+    otherwise; jlens.from_hf finds their text decoder at `model.language_model`. Models that
+    AutoModelForCausalLM loads take jpp_lens's path unchanged."""
+    from transformers import AutoConfig
+    from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING
+    from workspace_lens import get_hf_model
+
+    config = AutoConfig.from_pretrained(model_name)
+    if type(config) in MODEL_FOR_CAUSAL_LM_MAPPING:
+        return get_hf_model(
+            model_name,
+            attn_implementation=attn_implementation,
+            device_map=device_map,
+            experts_implementation=experts_implementation,
+            dequantize_fp8=dequantize_fp8,
+        )
+
+    import jlens
+    import torch as t
+    from transformers import (
+        AutoModelForImageTextToText,
+        AutoTokenizer,
+        FineGrainedFP8Config,
+    )
+
+    logger.info(
+        "%s (%s) has no causal LM class: loading it as image-text-to-text",
+        model_name,
+        type(config).__name__,
+    )
+    kwargs: dict = {}
+    if experts_implementation is not None:
+        kwargs["experts_implementation"] = experts_implementation
+    if dequantize_fp8:
+        kwargs["quantization_config"] = FineGrainedFP8Config(dequantize=True)
+    hf_model = AutoModelForImageTextToText.from_pretrained(
+        model_name,
+        dtype=t.bfloat16,
+        attn_implementation=attn_implementation,
+        device_map=device_map,
+        **kwargs,
+    )
+    if device_map is None:
+        hf_model = hf_model.cuda()
+    return jlens.from_hf(hf_model, AutoTokenizer.from_pretrained(model_name))
+
+
 def load_submission_lens(path: Path, model, model_name: str, layers: list[int]):
     """Your lens: a `.pt` file in the J format, or a `.py` file with `load_lens`."""
     from workspace_lens.config import LensConfig
@@ -216,11 +272,10 @@ def main() -> None:
     from jpp_cli import LOGIT_LENS_SPEC, load_lenses
     from probe_swap import write_swaps
     from readout_samples import write_samples
-    from workspace_lens import get_hf_model
     from workspace_lens.lenses.jacobian_lens import JacobianLens
 
     start = time.time()
-    model = get_hf_model(
+    model = load_model(
         args.model,
         attn_implementation=args.attn_implementation,
         device_map=args.device_map,
