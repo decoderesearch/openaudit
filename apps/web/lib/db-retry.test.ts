@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isConnectionDrop, isRead, retryReadOnDrop } from './db-retry';
+import { isConnectionDrop, isRead, RETRY_DELAYS_MS, retryReadOnDrop } from './db-retry';
 
 // The shape Prisma gives a driver adapter error (P2039 for a model query, P2010 for a raw one).
 function dbError(sqlState: string, code = 'P2039') {
@@ -45,15 +45,35 @@ describe('isRead', () => {
 });
 
 describe('retryReadOnDrop', () => {
-  it('tries a read again once after a dropped connection', async () => {
+  const fast = [0, 0];
+  it('tries a read again after a dropped connection', async () => {
     const run = vi.fn().mockRejectedValueOnce(severed).mockResolvedValueOnce('ok');
-    await expect(retryReadOnDrop('findUnique', {}, run)).resolves.toBe('ok');
+    await expect(retryReadOnDrop('findUnique', {}, run, fast)).resolves.toBe('ok');
     expect(run).toHaveBeenCalledTimes(2);
   });
-  it('throws the first error when the second try fails too', async () => {
-    const run = vi.fn().mockRejectedValueOnce(severed).mockRejectedValueOnce(new Error('second'));
-    await expect(retryReadOnDrop('findMany', {}, run)).rejects.toBe(severed);
+  it('keeps trying through a burst of drops', async () => {
+    const run = vi
+      .fn()
+      .mockRejectedValueOnce(severed)
+      .mockRejectedValueOnce(dbError('58000'))
+      .mockResolvedValueOnce('ok');
+    await expect(retryReadOnDrop('findUnique', {}, run, fast)).resolves.toBe('ok');
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+  it('throws the first error when every try drops', async () => {
+    const run = vi.fn().mockRejectedValueOnce(severed).mockRejectedValue(dbError('58000'));
+    await expect(retryReadOnDrop('findMany', {}, run, fast)).rejects.toBe(severed);
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+  it('stops at an error that is not a drop', async () => {
+    const other = new Error('second');
+    const run = vi.fn().mockRejectedValueOnce(severed).mockRejectedValueOnce(other);
+    await expect(retryReadOnDrop('findMany', {}, run, fast)).rejects.toBe(other);
     expect(run).toHaveBeenCalledTimes(2);
+  });
+  it('waits longer before each later try', () => {
+    expect(RETRY_DELAYS_MS.length).toBeGreaterThanOrEqual(2);
+    expect(RETRY_DELAYS_MS[1]).toBeGreaterThan(RETRY_DELAYS_MS[0]);
   });
   it('does not retry a write', async () => {
     const run = vi.fn().mockRejectedValue(severed);

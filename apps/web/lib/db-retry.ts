@@ -1,9 +1,10 @@
-// Retry a read once when the database connection drops under it.
+// Retry a read when the database connection drops under it.
 //
 // On Cloudflare, Hyperdrive sometimes loses its connection to the database mid-query and reports
 // SQLSTATE 58000 ("Egress connection severed outside of Hyperdrive"). The pg pool drops the dead
-// connection, so a second try gets a fresh one. Only reads are retried: a write may have
-// committed before the connection dropped.
+// connection, so the next try gets a fresh one. These drops can come in bursts lasting some
+// seconds, so a read is tried up to RETRY_DELAYS_MS.length more times, waiting a little longer
+// each time. Only reads are retried: a write may have committed before the connection dropped.
 
 const READS = new Set([
   'findUnique',
@@ -52,16 +53,31 @@ export function isRead(operation: string, args: unknown): boolean {
   return !!sql && /^\s*(select|with)\b/i.test(sql) && !/\b(insert|update|delete|merge)\b/i.test(sql);
 }
 
-// For a Prisma `$allOperations` query extension.
-export async function retryReadOnDrop<T>(operation: string, args: unknown, run: () => Promise<T>): Promise<T> {
+export const RETRY_DELAYS_MS = [200, 1000];
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// For a Prisma `$allOperations` query extension. Throws the first error if every try fails.
+export async function retryReadOnDrop<T>(
+  operation: string,
+  args: unknown,
+  run: () => Promise<T>,
+  delays: readonly number[] = RETRY_DELAYS_MS,
+): Promise<T> {
+  let first: unknown;
   try {
     return await run();
   } catch (error) {
     if (!isRead(operation, args) || !isConnectionDrop(error)) throw error;
+    first = error;
+  }
+  for (const delay of delays) {
+    await sleep(delay);
     try {
       return await run();
-    } catch {
-      throw error;
+    } catch (error) {
+      if (!isConnectionDrop(error)) throw error;
     }
   }
+  throw first;
 }
