@@ -23,16 +23,27 @@ export const HOME_SCROLL = 'no-scrollbar pt-3';
 /** A `MenuPageLink` in a `HOME_HEAD`: larger than in the menus. */
 export const HOME_BUTTON = 'h-7 px-4 text-[13px]';
 
-/** An "N Evaluations" link for a home column's head. On phones it jumps to the page's evaluations
- * section (`anchor`); on wider screens it opens the page (`href`). `count`: the evaluations. */
-export function HomeEvalsLink({ href, anchor, count }: { href: string; anchor: string; count?: number }) {
+/** An evaluations link (`label`, such as "Model Evaluations") for a home column's head. On phones it
+ * jumps to the page's evaluations section (`anchor`); on wider screens it opens the page (`href`).
+ * `count`: the evaluations. */
+export function HomeEvalsLink({
+  href,
+  anchor,
+  label,
+  count,
+}: {
+  href: string;
+  anchor: string;
+  label: string;
+  count?: number;
+}) {
   return (
     <h2 className="flex shrink-0">
       <MenuPageLink href={anchor} count={count} className={cn(HOME_BUTTON, 'lg:hidden')}>
-        Evaluations
+        {label}
       </MenuPageLink>
       <MenuPageLink href={href} count={count} className={cn(HOME_BUTTON, 'max-lg:hidden')}>
-        Evaluations
+        {label}
       </MenuPageLink>
     </h2>
   );
@@ -97,7 +108,12 @@ export function HomeModels({
       scrollClassName={HOME_SCROLL}
       actions={
         <>
-          <HomeEvalsLink href="/models" anchor="/models#model-evaluations" count={evalCount} />
+          <HomeEvalsLink
+            href="/models"
+            anchor="/models#model-evaluations"
+            label="Model Evaluations"
+            count={evalCount}
+          />
           {searching && (
             <SearchInput
               value={query}
@@ -110,7 +126,7 @@ export function HomeModels({
         </>
       }
       insetHead={
-        <div className="flex min-w-0 flex-1 items-center gap-x-1">
+        <div className="flex flex-1 items-center gap-x-1">
           <h2 className="flex shrink-0">
             <MenuPageLink href="/models" count={count} className={HOME_BUTTON}>
               Models

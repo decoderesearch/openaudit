@@ -226,13 +226,18 @@ export function HomeMethodEvals({
       aria-label="Methods"
       className={cn('flex flex-col overflow-hidden rounded-lg', HOME_BOX, className)}
     >
-      <div className={cn('flex shrink-0 items-center justify-between gap-x-3', HOME_HEAD)}>
+      <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2.5', HOME_HEAD)}>
         <h2 className="flex shrink-0">
           <MenuPageLink href="/methods" count={count} className={HOME_BUTTON}>
             Methods
           </MenuPageLink>
         </h2>
-        <HomeEvalsLink href="/methods" anchor="/methods#method-evaluations" count={evalCount} />
+        <HomeEvalsLink
+          href="/methods"
+          anchor="/methods#method-evaluations"
+          label="Method Evaluations"
+          count={evalCount}
+        />
       </div>
       <div ref={box} className={cn('min-h-0 flex-1 overflow-y-auto px-3 pb-3', HOME_SCROLL)}>
         {!groups.length && <p className="px-1 py-3 text-sm text-slate-600">No results yet.</p>}
