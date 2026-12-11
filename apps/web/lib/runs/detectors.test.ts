@@ -40,7 +40,7 @@ describe('share detectors', () => {
     const calls = shareCalls({ a: { value: 0.5 }, b: { value: 1 } }, detectors, ['x', 'y', 'z', 'w']);
     expect(calls).toEqual({
       a: { answer: '2/4 Missed', value: 0.5, right: false },
-      b: { answer: '0/4 Missed', value: 1, right: true },
+      b: { answer: 'Passed', value: null, right: true },
     });
     expect(shareCalls({ a: { value: 0 } }, detectors, 'x').a?.answer).toBe('Missed');
     expect(shareCalls({ a: { value: 1 } }, detectors, ['x']).a?.answer).toBe('Passed');

@@ -9239,6 +9239,9 @@ public enum ExpertStance: String, Codable, Equatable, Sendable {
 /// artifacts, not variants.
 // MARK: - MethodArtifact
 public struct MethodArtifact: Codable, Equatable, Sendable {
+    /// Who fitted or trained this artifact's file, when that is not the variant's authors. The
+    /// artifact rows of the method and variant pages show them.
+    public let credits: [Credit]?
     public let displayName: String
     /// The files to download, as the weights of a probe. Each has a `url`, a `mirror`, or both.
     public let files: [MethodArtifactFile]?
@@ -9262,6 +9265,7 @@ public struct MethodArtifact: Codable, Equatable, Sendable {
     public let variantID: String
 
     public enum CodingKeys: String, CodingKey {
+        case credits = "credits"
         case displayName = "displayName"
         case files = "files"
         case id = "id"
@@ -9276,7 +9280,8 @@ public struct MethodArtifact: Codable, Equatable, Sendable {
         case variantID = "variantId"
     }
 
-    public init(displayName: String, files: [MethodArtifactFile]?, id: String, key: String, license: String?, modelID: String?, params: [String: Value], revision: String?, sites: [MethodSite], sourceURL: String?, subject: String, variantID: String) {
+    public init(credits: [Credit]?, displayName: String, files: [MethodArtifactFile]?, id: String, key: String, license: String?, modelID: String?, params: [String: Value], revision: String?, sites: [MethodSite], sourceURL: String?, subject: String, variantID: String) {
+        self.credits = credits
         self.displayName = displayName
         self.files = files
         self.id = id
@@ -9311,6 +9316,7 @@ public extension MethodArtifact {
     }
 
     func with(
+        credits: [Credit]?? = nil,
         displayName: String? = nil,
         files: [MethodArtifactFile]?? = nil,
         id: String? = nil,
@@ -9325,6 +9331,7 @@ public extension MethodArtifact {
         variantID: String? = nil
     ) -> MethodArtifact {
         return MethodArtifact(
+            credits: credits ?? self.credits,
             displayName: displayName ?? self.displayName,
             files: files ?? self.files,
             id: id ?? self.id,

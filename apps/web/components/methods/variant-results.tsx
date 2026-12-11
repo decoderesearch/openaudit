@@ -2,11 +2,13 @@
 
 import { ACTION } from '@/components/catalog/model-actions';
 import Link from '@/components/link';
+import { CreditNames } from '@/components/methods/credit-names';
 import { Choice } from '@/components/methods/suite-results-view';
 import { FLUSH, ROW, scrollAfter12, TABLE, TABLE_BOX, THEAD } from '@/components/methods/table';
 import { Panel } from '@/components/panel';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import type { Credit } from '@openaudit/spec';
 import { Boxes, ChevronDown, Download } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -24,6 +26,8 @@ export type ArtifactRow = {
   values: (string | null)[];
   /** The files to download (`download` in lib/methods). */
   downloads: { name: string; href: string; from: string; size: string }[];
+  /** Who fitted or trained the file, when not the variant's authors. */
+  credits?: Credit[];
 };
 
 /** The value of the "All" option of a choice. */
@@ -126,6 +130,11 @@ export function VariantArtifacts({
                       <Link href={a.href} className="font-medium text-sky-800 hover:underline">
                         {a.name}
                       </Link>
+                      {!!a.credits?.length && (
+                        <span className="block text-[11px] text-slate-400">
+                          Fitted by <CreditNames credits={a.credits} />
+                        </span>
+                      )}
                     </td>
                     {metric && (
                       <td className="px-2 py-2 text-right text-slate-600 tabular-nums">

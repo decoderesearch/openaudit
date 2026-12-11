@@ -254,6 +254,7 @@ export default async function VariantPage({ params, searchParams }: Props) {
       return v != null ? formatValue(v) : null;
     }),
     downloads: (a.files ?? []).flatMap((f) => download(a.id, f) ?? []),
+    credits: a.credits,
   }));
   const baseLines = Object.fromEntries(
     [...new Set(listed.map((a) => baseOf(a, compare)))].map((b) => [b, baseParts(b, listed, compare, subjectName)]),

@@ -15,6 +15,8 @@
 //   WorkspaceBench 6be6304-fast-safety: the results.json of each lens's run
 //     (evals/workspacebench/run.py), in data/cache/workspacebench/6be6304-fast-safety/<lens>/;
 //     workspacebench-fast-logs.py has the run. The metrics are the run's, macro_score included.
+//   Harness runs: data/scripts/workspace-lenses/harness-runs.json has the numbers of our runs of
+//     evals/workspace-lenses, for models that it ran (Readout 2026-10.4 and 2026-10.3, Probe Swap).
 //
 // A rank is of one hidden token of one item at one layer. Recall@k uses each model's seven readout
 // layers: per item, the best rank of each hidden token over those layers, then the share of hidden
@@ -118,7 +120,20 @@ const cbLens = (np, dir) => ({
   params: { fitPrompts: 25, fitData: "NeelNanda/pile-10k" },
   license: "MIT",
   sourceUrl: `https://huggingface.co/${CB}/tree/${CB_REV}/${np}/${dir}`,
+  credits: [
+    { name: "Camila Blank", url: "https://huggingface.co/camilablank" },
+  ],
 });
+// Our runs of the evals/workspace-lenses harness, and where their results point.
+const HARNESS_RUNS = join(
+  ROOT,
+  "data",
+  "scripts",
+  "workspace-lenses",
+  "harness-runs.json",
+);
+const HARNESS =
+  "https://github.com/decoderesearch/openaudit/tree/main/evals/workspace-lenses";
 const TASKS = ["association", "multihop", "multilingual", "poetry", "typo"];
 const KS = [1, 10];
 
@@ -446,6 +461,7 @@ for (const m of MODELS) {
           params: m.cb.params,
           license: m.cb.license,
           sourceUrl: m.cb.sourceUrl,
+          credits: m.cb.credits,
         }
       : {
           lens: m.jlens,
@@ -486,6 +502,7 @@ for (const m of MODELS) {
       params: { resultsBy: "OpenAudit", ...l.params },
       ...(l.license && { license: l.license }),
       ...(l.sourceUrl && { sourceUrl: l.sourceUrl }),
+      ...(l.credits && { credits: l.credits }),
       results: [
         {
           eval: EVAL,
@@ -522,6 +539,57 @@ for (const m of MODELS) {
             ]
           : []),
         ...wsbResult(variant, m.subject),
+      ],
+    });
+  }
+}
+// The harness runs. Its readout metrics include dedup_recall_at_10, so they are 2026-10.4's;
+// 2026-10.3 gets them without it. A lens file has its Hub folder, its file and its fitter.
+inputs["workspace-lenses/harness-runs.json"] = sha256(HARNESS_RUNS);
+for (const run of JSON.parse(readFileSync(HARNESS_RUNS, "utf8")).runs) {
+  const slug = run.subject.split("/")[1];
+  const hub = (how, path) =>
+    `https://huggingface.co/${run.hub.repo}/${how}/${run.hub.revision}/${run.hub.dir}/${path}`;
+  const result = (evalSlug, version, metrics) => ({
+    eval: evalSlug,
+    version,
+    sourceUrl: HARNESS,
+    commit: run.openaudit,
+    metrics,
+  });
+  for (const [variant, l] of Object.entries(run.lenses)) {
+    const { dedup_recall_at_10: _, ...strip } = l.readout;
+    out.push({
+      key: `openaudit-2026-10/${variant}/${run.subject.toLowerCase()}`,
+      method: METHOD,
+      variant,
+      displayName: `${NAMES[variant]}, ${slug} (OpenAudit run)`,
+      subject: run.subject,
+      sites: [{ role: "read", source: `layers ${run.layers.join(", ")}` }],
+      params: {
+        resultsBy: "OpenAudit",
+        ...(l.fitPrompts && { fitPrompts: l.fitPrompts, fitData: run.fitData }),
+      },
+      ...(l.file && {
+        license: run.license,
+        sourceUrl: hub("tree", l.dir),
+        files: [
+          {
+            name: l.file,
+            url: hub("resolve", `${l.dir}/${l.file}`),
+            sha256: l.sha256,
+            bytes: l.bytes,
+          },
+        ],
+        // A lens's own credits (none for a Neuronpedia fit) win over the run's.
+        ...((l.credits ?? run.credits).length && {
+          credits: l.credits ?? run.credits,
+        }),
+      }),
+      results: [
+        result(EVAL, DEDUP, l.readout),
+        result(EVAL, STRIP, strip),
+        result(SWAP_EVAL, SWAP_VERSION, l.swap),
       ],
     });
   }

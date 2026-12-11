@@ -3,10 +3,10 @@
 import { Section } from '@/components/catalog/parts';
 import { CodeText } from '@/components/runs/code-text';
 import { PassMark } from '@/components/runs/pass-mark';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { tokenText } from '@/lib/runs/lens-readout';
-import type { ProbeSwap, SwapFacts, SwapVariant } from '@/lib/runs/probe-swap';
+import type { ProbeSwap, SwapFacts, SwapTrial, SwapVariant } from '@/lib/runs/probe-swap';
 import { cn } from '@/lib/utils';
+import { ChevronDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 const KINDS: { key: SwapVariant; label: string; note?: string; about: string }[] = [
@@ -26,6 +26,8 @@ const KINDS: { key: SwapVariant; label: string; note?: string; about: string }[]
 ];
 
 const TH = 'px-2 py-1.5 font-medium';
+/** The top words a trial keeps. */
+const TOP = 5;
 const TD = 'px-2 py-1.5';
 
 /**
@@ -50,7 +52,9 @@ export function ProbeSwapView({
     .map((key) => {
       const s = scale === 'best' ? swap.bestScale[key] : Number(scale);
       return { key, name: names[key] ?? key, scale: s, trial: byLens[key]!.find((t) => t.scale === s) };
-    });
+    })
+    // By name, as the attempt's results.
+    .sort((a, b) => a.name.localeCompare(b.name));
   const randomTo = Object.values(swap.trials.randomNull ?? {})
     .flat()
     .find((t) => t.to)?.to;
@@ -58,6 +62,7 @@ export function ProbeSwapView({
   const to = kind === 'answerSwap' ? swap.swapAnswer : kind === 'randomNull' ? (randomTo ?? '?') : swap.swapTo;
   return (
     <Section
+      titleClassName="pb-2"
       title="Probe Swap"
       info={
         <>
@@ -66,52 +71,45 @@ export function ProbeSwapView({
           top word. The score uses each lens&apos;s best scale for the model, on all items.
         </>
       }
+      actions={
+        <div className="flex flex-wrap gap-2">
+          {kinds.length > 1 && (
+            <PillSelect label="Trial kind" value={kind} onChange={(v) => setKind(v as SwapVariant)}>
+              {kinds.map((k) => (
+                <option key={k.key} value={k.key} title={k.about}>
+                  {k.label}
+                  {k.note ? ` (${k.note})` : ''}
+                </option>
+              ))}
+            </PillSelect>
+          )}
+          <PillSelect label="Scale" value={scale} onChange={setScale}>
+            <option value="best">Best Scale</option>
+            {swap.scales.map((x) => (
+              <option key={x} value={String(x)}>
+                Scale ×{x}
+              </option>
+            ))}
+          </PillSelect>
+        </div>
+      }
     >
       {facts.notScored && (
         <p className="text-xs text-amber-800">
           <CodeText text={facts.notScored} />
         </p>
       )}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-8">
-        <div className="flex flex-wrap gap-x-6 gap-y-2 whitespace-nowrap lg:shrink-0">
-          <Term label="Swap">
+      <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-600">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="font-medium text-slate-500">Swap Tokens</span>
             <Chip text={from} /> → <Chip text={to} />
-          </Term>
-        </div>
-        <div className="flex min-w-0 flex-1 gap-2">
-          {kinds.length > 1 && (
-            <div className="min-w-0 flex-[3]">
-              <SegmentedControl
-                label="Trial kind"
-                value={kind}
-                onValueChange={setKind}
-                options={kinds.map((k) => ({
-                  value: k.key,
-                  label: (
-                    <span title={k.about} className="flex flex-col items-center leading-tight">
-                      {k.label}
-                      {k.note && <span>({k.note})</span>}
-                    </span>
-                  ),
-                }))}
-                className="flex h-full w-full"
-                itemClassName="min-w-0 flex-1 px-2 py-1 text-center sm:px-2"
-              />
-            </div>
-          )}
-          <div className="min-w-0 flex-[3]">
-            <SegmentedControl
-              label="Scale"
-              value={scale}
-              onValueChange={setScale}
-              options={[
-                { value: 'best', label: <span title="Each lens's best scale for this model">Best</span> },
-                ...swap.scales.map((s) => ({ value: String(s), label: `×${s}` })),
-              ]}
-              className="flex h-full w-full"
-              itemClassName="min-w-0 flex-1 px-1 py-1 text-center sm:px-1"
-            />
-          </div>
+            <span className="ml-2 font-medium text-slate-500">Expected Output</span>
+            <Chip text={swap.answer} bad /> → <Chip text={swap.swapAnswer} good />
+          </p>
+          <p className="leading-relaxed">
+            {about(kind, { from, to, answer: swap.answer, swapAnswer: swap.swapAnswer })}
+          </p>
         </div>
       </div>
       <div className="mt-2 overflow-x-auto">
@@ -119,19 +117,8 @@ export function ProbeSwapView({
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className={cn(TH, 'text-left')}>Lens</th>
-              <th className={cn(TH, 'text-center')}>Scale</th>
-              <th className={cn(TH, 'text-center')}>
-                Default Output Token
-                <span className="mt-0.5 block">
-                  <Chip text={swap.answer} bad />
-                </span>
-              </th>
-              <th className={cn(TH, 'text-center')}>
-                Target Output Token
-                <span className="mt-0.5 block">
-                  <Chip text={swap.swapAnswer} good />
-                </span>
-              </th>
+              <th className={cn(TH, 'text-center')}>{scale === 'best' ? 'Best Scale' : 'Scale'}</th>
+              <th className={cn(TH, 'w-44 text-left')}>Top Output Tokens</th>
               <th className={cn(TH, 'text-center')}>Swap Success</th>
             </tr>
           </thead>
@@ -142,8 +129,9 @@ export function ProbeSwapView({
                 <td className={cn(TD, 'text-center font-mono text-[11px] text-slate-600 tabular-nums')}>
                   {r.scale != null ? `×${r.scale}` : '–'}
                 </td>
-                <td className={cn(TD, 'text-center')}>{r.trial ? <Rank rank={r.trial.answerRank} /> : '–'}</td>
-                <td className={cn(TD, 'text-center')}>{r.trial ? <Rank rank={r.trial.rank} target /> : '–'}</td>
+                <td className={cn(TD, 'align-top')}>
+                  {r.trial ? <TopWords trial={r.trial} good={swap.swapAnswer} bad={swap.answer} /> : '–'}
+                </td>
                 <td className={cn(TD, 'text-center')}>
                   {r.trial ? <PassMark attempt={{ status: 'success', passed: r.trial.rank === 1 }} label /> : '–'}
                 </td>
@@ -156,46 +144,100 @@ export function ProbeSwapView({
   );
 }
 
-/** A word's rank after the edit: the old answer's is rose at #1. `target`: the new answer's, emerald
- * at #1 and amber to #5. */
-function Rank({ rank: r, target }: { rank: number; target?: boolean }) {
+/** A native select in the style of the run page's "Show Run Details" pill. */
+function PillSelect({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
   return (
-    <span
-      className={cn(
-        'font-mono text-[11px] font-medium tabular-nums',
-        !target
-          ? r === 1
-            ? 'text-rose-700'
-            : 'text-slate-400'
-          : r === 1
-            ? 'text-emerald-700'
-            : r > 0 && r <= 5
-              ? 'text-amber-700'
-              : 'text-slate-400',
-      )}
-    >
-      {r > 0 ? `#${r.toLocaleString()}` : '–'}
+    <span className="relative inline-flex">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="cursor-pointer appearance-none rounded-full border border-slate-200 bg-white py-1 pr-7 pl-3 text-xs font-medium text-slate-600 shadow-xs transition-colors outline-none hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        {children}
+      </select>
+      <ChevronDown
+        className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-slate-500"
+        aria-hidden
+      />
     </span>
   );
 }
 
-/** A small label, with its words below it. */
-function Term({ label, children }: { label: string; children: ReactNode }) {
+/** What the trial kind does, in a sentence, with the swap's words in chips. */
+function about(kind: SwapVariant, w: { from: string; to: string; answer: string; swapAnswer: string }): ReactNode {
+  const pass = (
+    <>
+      We consider the swap a <span className="font-medium text-emerald-700">pass</span> if the new #1 output changes
+      from <Chip text={w.answer} bad /> to <Chip text={w.swapAnswer} good />.
+    </>
+  );
+  if (kind === 'answerSwap')
+    return (
+      <>
+        As a ceiling check, we swap the answer token <Chip text={w.from} /> with the token <Chip text={w.to} />{' '}
+        directly, using each lens below. {pass} If this fails, the lens&apos;s edit is too weak to test the hidden step.
+      </>
+    );
+  if (kind === 'randomNull')
+    return (
+      <>
+        As a control, we swap the token <Chip text={w.from} /> with an unrelated token <Chip text={w.to} />, using each
+        lens below. A pass here, where the new #1 output is <Chip text={w.swapAnswer} good />, is by chance.
+      </>
+    );
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs text-slate-500">
-      <span className="text-[11px] font-medium">{label}</span>
-      <span className="flex flex-wrap items-center gap-1">{children}</span>
-    </div>
+    <>
+      In the chat above, we swap the token <Chip text={w.from} /> with the token <Chip text={w.to} />, using each lens
+      below. {pass}
+    </>
   );
 }
 
-function Chip({ text, good, bad }: { text: string; good?: boolean; bad?: boolean }) {
+/** The model's top words after the edit, numbered from 1, the target output green and the default
+ * red. A target or default output below the top five follows at its rank, so the list has up to seven. */
+function TopWords({ trial, good, bad }: { trial: SwapTrial; good: string; bad: string }) {
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const top = trial.top.slice(0, TOP).map((word, i) => ({ word, rank: i + 1 }));
+  const below = [
+    { word: good, rank: trial.rank },
+    { word: bad, rank: trial.answerRank },
+  ]
+    .filter((w) => w.rank > TOP && !top.some((t) => same(t.word, w.word)))
+    .sort((a, b) => a.rank - b.rank);
+  return (
+    <ol className="flex flex-col items-start">
+      {[...top, ...below].map(({ word, rank }) => (
+        <li key={rank} className="flex items-baseline gap-1.5 leading-none">
+          <span className="min-w-[3ch] text-right font-mono text-[10px]/[14px] text-slate-400 tabular-nums">
+            {rank.toLocaleString()}
+          </span>
+          <Chip text={word} good={same(word, good)} bad={!same(word, good) && same(word, bad)} small />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A word in a chip. `small`: for a list, a smaller chip with no vertical padding. */
+function Chip({ text, good, bad, small }: { text: string; good?: boolean; bad?: boolean; small?: boolean }) {
   return (
     <span
       title={JSON.stringify(text)}
       className={cn(
-        'inline-block max-w-[14ch] truncate rounded px-1 py-px align-bottom font-mono text-[11px]',
-        good ? 'bg-emerald-100 text-emerald-900' : bad ? 'bg-rose-100 text-rose-900' : 'bg-slate-100 text-slate-700',
+        'inline-block max-w-[14ch] truncate rounded px-1 align-bottom font-mono',
+        small ? 'text-[10px]/[14px]' : 'py-px text-[11px]',
+        good ? 'bg-emerald-100 text-emerald-900' : bad ? 'bg-rose-100 text-rose-900' : 'bg-slate-200 text-slate-800',
       )}
     >
       {text.trim() || tokenText(text)}

@@ -3591,6 +3591,10 @@ class MethodArtifact(SpecModel):
     """
     The files to download, as the weights of a probe. Each has a `url`, a `mirror`, or both.
     """
+    credits: list[Credit] | None = None
+    """
+    Who fitted or trained this artifact's file, when that is not the variant's authors. The artifact rows of the method and variant pages show them.
+    """
 
 
 class FactSource(SpecModel):

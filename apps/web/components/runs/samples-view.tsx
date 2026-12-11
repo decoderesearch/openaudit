@@ -43,7 +43,12 @@ const VERDICTS: Toggle<Verdict>[] = [
 
 export type SamplesState = { filter: AttemptFilter; metric?: string };
 export type PickOption = MetricPick & { label: string; count: number; bar?: Bar };
-type Samples = { state: SamplesState; go: (patch: Partial<SamplesState>) => void; picks: PickOption[] };
+type Samples = {
+  state: SamplesState;
+  go: (patch: Partial<SamplesState>) => void;
+  picks: PickOption[];
+  mode: ViewMode;
+};
 
 const SamplesContext = createContext<Samples | null>(null);
 
@@ -77,7 +82,7 @@ export function SamplesProvider({
       router.push(url, { scroll: false });
     }
   };
-  return <SamplesContext.Provider value={{ state, go, picks }}>{children}</SamplesContext.Provider>;
+  return <SamplesContext.Provider value={{ state, go, picks, mode }}>{children}</SamplesContext.Provider>;
 }
 
 const useSamples = () => useContext(SamplesContext)!;
@@ -231,7 +236,7 @@ export function SamplesPanel({
   /** A method eval's detectors: a column for each call, in place of the verdict, result and score. */
   detectors?: DetectorDef[];
 }) {
-  const { state: chosen, go, picks } = useSamples();
+  const { state: chosen, go, picks, mode } = useSamples();
   // A methods eval's pass or fail is one detector's only: its detectors filter in place of it.
   const calls = detectors.length > 0;
   const state = useMemo(
@@ -394,10 +399,15 @@ export function SamplesPanel({
     </div>
   );
   return (
+    // Contained only on the page, where the list has its own height. In the panel it does not
+    // scroll, and Chrome stops a wheel at a contained box even when the box cannot scroll.
     <div
       ref={scroller}
       data-ask-skip
-      className="flex min-h-0 flex-1 flex-col overflow-auto *:shrink-0 lg:overscroll-contain"
+      className={cn(
+        'flex min-h-0 flex-1 flex-col overflow-auto *:shrink-0',
+        mode === 'page' && 'lg:overscroll-contain',
+      )}
     >
       <div className="flex flex-col gap-2 p-3 empty:hidden">{notices}</div>
       {/* No key: the search field in the toolbar keeps its focus while the rows change. */}

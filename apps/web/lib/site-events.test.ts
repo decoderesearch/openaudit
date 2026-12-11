@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   evalEvents,
   leaderChanges,
+  methodEvalRunsEvents,
   methodEvents,
   modelAuditedEvent,
   newEvalVersionEvent,
@@ -106,6 +107,69 @@ describe('methodEvents', () => {
       },
       { key: 'variant:probes/dyl', kind: 'new_variant', methodSlug: 'probes', variantSlug: 'dyl' },
     ]);
+  });
+});
+
+describe('methodEvalRunsEvents', () => {
+  const evals = [
+    { id: 'e1', slug: 'readout', displayName: 'Workspace Lens Readout' },
+    { id: 'e2', slug: 'swap', displayName: 'Workspace Probe Swap' },
+    { id: 'e3', slug: 'brand-new', displayName: 'Brand New' },
+  ];
+  const lenses = { id: 'm2', slug: 'workspace-lenses', displayName: 'Workspace Lenses' };
+  const variants = [
+    { id: 'j', methodId: 'm2', slug: 'jacobian-lens', displayName: 'J-Lens' },
+    { id: 'jpp', methodId: 'm2', slug: 'jpp-lens', displayName: 'J++ Lens' },
+    { id: 'new', methodId: 'm2', slug: 'new-lens', displayName: 'New Lens' },
+  ];
+  const on = (evalId: string, variantId: string, subject: string) => ({ evalId, variantId, subject });
+  const MISTRAL = 'mistralai/Mistral-Small-3.1-24B-Instruct-2503';
+  const GEMMA = 'google/gemma-3-27b-it';
+  const before = [
+    on('e1', 'j', 'Qwen/Qwen3.6-27B'),
+    on('e1', 'jpp', 'Qwen/Qwen3.6-27B'),
+    on('e2', 'j', 'Qwen/Qwen3.6-27B'),
+  ];
+
+  it('gives one event for each eval with its new runs of old variants, by model', () => {
+    const after = [
+      ...before,
+      on('e1', 'jpp', MISTRAL),
+      on('e1', 'j', MISTRAL),
+      on('e1', 'j', MISTRAL),
+      on('e1', 'jpp', GEMMA),
+      on('e1', 'new', GEMMA),
+      on('e2', 'jpp', 'Qwen/Qwen3.6-27B'),
+      on('e3', 'j', MISTRAL),
+    ];
+    const out = methodEvalRunsEvents(before, after, evals, [lenses], variants, new Set(['new']), AT);
+    expect(out).toMatchObject([
+      {
+        kind: 'new_method_eval_runs',
+        occurredAt: AT,
+        evalSlug: 'readout',
+        title: 'Workspace Lens Readout: gemma-3-27b-it, Mistral-Small-3.1-24B-Instruct-2503',
+        data: {
+          runs: [
+            { method: 'workspace-lenses', variant: 'jpp-lens', subject: GEMMA },
+            { method: 'workspace-lenses', variant: 'jacobian-lens', subject: MISTRAL },
+            { method: 'workspace-lenses', variant: 'jpp-lens', subject: MISTRAL },
+          ],
+        },
+      },
+      {
+        evalSlug: 'swap',
+        data: { runs: [{ method: 'workspace-lenses', variant: 'jpp-lens', subject: 'Qwen/Qwen3.6-27B' }] },
+      },
+    ]);
+    expect(out[0].key).toMatch(/^method-eval-runs:readout:[0-9a-f]{8}$/);
+    expect(out[0].key).not.toBe(out[1].key);
+  });
+
+  it('gives nothing for a new method or when run again', () => {
+    const after = [...before, on('e1', 'jpp', MISTRAL)];
+    expect(methodEvalRunsEvents(before, after, evals, [lenses], variants, new Set(['m2']), AT)).toEqual([]);
+    expect(methodEvalRunsEvents(after, after, evals, [lenses], variants, new Set(), AT)).toEqual([]);
   });
 });
 

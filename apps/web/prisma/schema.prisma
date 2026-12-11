@@ -762,6 +762,8 @@ model MethodArtifact {
   sourceUrl   String?
   // `MethodArtifactFile[]` from the spec: the files to download.
   files       Json          @default("[]")
+  // `Credit[]`: who fitted or trained the file, when not the variant's authors.
+  credits     Json          @default("[]")
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
 
@@ -1422,7 +1424,7 @@ model DeployHumanReview {
 model SiteEvent {
   id          String   @id @default(uuid(7)) @db.Uuid
   key         String   @unique
-  // model_audited | new_eval | new_eval_version | new_method | new_variant | new_leader
+  // model_audited | new_eval | new_eval_version | new_method | new_variant | new_leader | new_method_eval_runs
   kind        String
   occurredAt  DateTime @db.Timestamptz(3)
   modelKey    String?
@@ -1432,7 +1434,8 @@ model SiteEvent {
   variantSlug String?
   title       String
   summary     String?
-  // By kind: the eval version's changes, the variants of a new method, the old and new leader with scores.
+  // By kind: the eval version's changes, the variants of a new method, the old and new leader with scores,
+  // the variants and models of new method evaluation runs.
   data        Json     @default("{}")
   hidden      Boolean  @default(false)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)

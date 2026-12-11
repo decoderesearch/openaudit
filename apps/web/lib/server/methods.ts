@@ -24,6 +24,7 @@ import {
   methodVariantFromRow,
 } from '@/lib/spec/rows';
 import type {
+  Credit,
   EvalLink,
   EvalSuite,
   Method,
@@ -62,6 +63,7 @@ const ARTIFACT_POINT = {
   params: true,
   sourceUrl: true,
   files: true,
+  credits: true,
   model: { select: { name: true, displayName: true } },
   results: {
     select: {
@@ -79,7 +81,7 @@ type PointRow = Prisma.MethodArtifactGetPayload<{ select: typeof ARTIFACT_POINT 
  * one eval must not mix. */
 function points(rows: PointRow[], hidden?: Set<string>): { artifacts: ArtifactPoint[]; subjects: Subjects } {
   const subjects: Subjects = {};
-  const artifacts = rows.map(({ results, model, sites, params, files, ...a }) => {
+  const artifacts = rows.map(({ results, model, sites, params, files, credits, ...a }) => {
     if (model) subjects[a.subject] = model;
     const shown = hidden ? results.filter((r) => !hidden.has(r.evalVersionId)) : results;
     return {
@@ -87,6 +89,7 @@ function points(rows: PointRow[], hidden?: Set<string>): { artifacts: ArtifactPo
       sites: sites as unknown as MethodSite[],
       params: params as unknown as ArtifactPoint['params'],
       files: files as unknown as MethodArtifactFile[],
+      credits: credits as unknown as Credit[],
       values: Object.fromEntries(shown.map((r) => [valueKey(r.evalVersion.eval.slug, r.metric), r.value])),
     };
   });

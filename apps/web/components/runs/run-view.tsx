@@ -645,7 +645,12 @@ export async function RunView({
                   titleClassName="sr-only"
                   className="min-h-0 flex-1 gap-0 overflow-hidden p-0 sm:p-0"
                 >
-                  <div className="isolate min-h-0 flex-1 overflow-auto lg:overscroll-contain">
+                  <div
+                    className={cn(
+                      'isolate min-h-0 flex-1 overflow-auto',
+                      mode === 'page' && 'lg:overscroll-contain', // as in SamplesView
+                    )}
+                  >
                     <SortableTable
                       nameLabel={headResult ? 'Other Metrics' : 'Metric'}
                       valueLabel={panel.length > 0 ? 'Mean' : 'Result'}

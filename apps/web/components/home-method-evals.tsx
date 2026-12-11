@@ -39,7 +39,7 @@ export function Branch({ last, at = 46 }: { last: boolean; at?: number }) {
 }
 const ROWS = 'pl-6';
 
-const EYEBROW = 'text-[10px] leading-4 font-bold tracking-wide text-slate-300 uppercase';
+const EYEBROW = 'text-[10px] leading-4 font-bold tracking-wide text-slate-400 uppercase';
 
 /** A title that shows `about` in a card while hovered. */
 function About({ about, children }: { about: string | null | undefined; children: ReactElement }) {
@@ -157,7 +157,10 @@ function TreeHead({ compares: c }: { compares: Compared }) {
   if (!c.href)
     return (
       <div className="border border-transparent pt-0 pr-4 pb-0 pl-1">
-        <span className={cn(EYEBROW, 'block text-slate-400')}>{c.topic ? 'Topic' : 'Methods'}</span>
+        {/* A topic's head has no eyebrow, but keeps its room, so that the tree's lines stay level. */}
+        <span aria-hidden={c.topic ? true : undefined} className={cn(EYEBROW, 'block', c.topic && 'invisible')}>
+          {c.topic ? 'Topic' : 'Methods'}
+        </span>
         <h3 className="-mt-1 text-[13px] leading-5 font-semibold text-slate-700">{c.label}</h3>
       </div>
     );
@@ -216,7 +219,7 @@ export function HomeMethodEvals({
   const rest = methods.filter((m) => !heads.has(m.href));
   const section = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  useWheelFromSide('gaps', section, box);
+  useWheelFromSide('right', section, box);
   return (
     <section
       ref={section}

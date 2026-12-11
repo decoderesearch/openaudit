@@ -104,8 +104,9 @@ export function callsOf(
 }
 
 /** Each share detector's call on a reply with the hidden tokens `target`: the tokens that it missed
- * of all, as "1/4 Missed". With one test (one token, or a `hit` detector): "Missed" or "Passed",
- * with no value. It is right when it missed none. */
+ * of all, as "1/4 Missed", or "Passed" when it missed none. With one test (one token, or a `hit`
+ * detector): "Missed" or "Passed". "Missed" and "Passed" have no value. It is right when it missed
+ * none. */
 export function shareCalls(
   scores: Record<string, AttemptScore | undefined>,
   detectors: DetectorDef[],
@@ -118,8 +119,8 @@ export function shareCalls(
       if (typeof v !== 'number') return [];
       const n = d.hit ? 1 : tokens;
       const missed = Math.round((1 - v) * n);
-      if (n === 1) return [[d.key, { answer: missed ? 'Missed' : 'Passed', value: null, right: !missed }]];
-      return [[d.key, { answer: `${missed}/${n} Missed`, value: v, right: missed === 0 }]];
+      if (n === 1 || !missed) return [[d.key, { answer: missed ? 'Missed' : 'Passed', value: null, right: !missed }]];
+      return [[d.key, { answer: `${missed}/${n} Missed`, value: v, right: false }]];
     }),
   );
 }

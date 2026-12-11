@@ -85,7 +85,7 @@ describe('SiteFeedRow', () => {
       versionBy: 'Leslie Osei-Anane',
     };
     render(<SiteFeedRow entry={e} />);
-    expect(screen.getByText('Gurnee et al. · Version by Leslie Osei-Anane')).toBeTruthy();
+    expect(screen.getByText('Leslie Osei-Anane · Original by Gurnee et al.')).toBeTruthy();
   });
 
   it('shows a new leader with the new and old #1, not their scores', () => {
@@ -139,5 +139,80 @@ describe('SiteFeedRow', () => {
     const items = screen.getAllByRole('listitem');
     expect(items.map((li) => li.textContent)).toEqual(['Liars🥇', 'Spies5th of 9']);
     expect(screen.getByRole('link', { name: 'Liars' }).getAttribute('href')).toBe('/evaluations/liars');
+  });
+
+  it("shows a variant's method, and what a new methods eval evaluates, beside the title", () => {
+    const variant: SiteFeedEntry = {
+      ...base,
+      kind: 'new_variant',
+      href: '/methods/probes/dyl',
+      title: 'DYL',
+      method: { label: 'Probes', href: '/methods/probes' },
+    };
+    const { unmount } = render(<SiteFeedRow entry={variant} />);
+    const title = screen.getByRole('link', { name: 'DYL' }).parentElement!;
+    expect(title.textContent).toBe('DYLProbes');
+    unmount();
+    const ev: SiteFeedEntry = {
+      ...base,
+      kind: 'new_eval',
+      eval: 'ev',
+      subject: 'method',
+      for: [{ label: 'Workspace Lenses', href: '/methods/workspace-lenses' }],
+    };
+    render(<SiteFeedRow entry={ev} />);
+    expect(screen.getByRole('link', { name: 'Workspace Lenses' }).getAttribute('href')).toBe(
+      '/methods/workspace-lenses',
+    );
+    expect(screen.getByRole('link', { name: 'Eval' }).parentElement!.textContent).toBe('EvalWorkspace Lenses');
+  });
+
+  it('shows new runs on a method eval as a table: variants by models, each model opening its run', () => {
+    const e: SiteFeedEntry = {
+      ...base,
+      kind: 'new_method_eval_runs',
+      href: '/evaluations/workspace-lens-readout',
+      title: 'Workspace Lens Readout',
+      eval: 'workspace-lens-readout',
+      subject: 'method',
+      by: 'Veeraraju',
+      runs: [
+        {
+          label: 'Mistral Small 3.1',
+          href: '/mistralai/Mistral-Small-3.1-24B-Instruct-2503',
+          runHref: '/runs/abc',
+          places: [
+            { label: 'J++ Lens', href: '/methods/workspace-lenses/jpp-lens', place: 1, of: 4 },
+            { label: 'R-Lens', href: '/methods/workspace-lenses/r-lens', place: 2, of: 4 },
+            { label: 'Jacobian Lens', href: '/methods/workspace-lenses/jacobian-lens', place: 3, of: 4 },
+            { label: 'Logit Lens', href: '/methods/workspace-lenses/logit-lens', place: 4, of: 4 },
+          ],
+        },
+        {
+          label: 'gemma-3-27b-it',
+          places: [
+            { label: 'J++ Lens', href: '/methods/workspace-lenses/jpp-lens', place: 1, of: 2 },
+            { label: 'Logit Lens', href: '/methods/workspace-lenses/logit-lens', place: 2, of: 2 },
+          ],
+        },
+      ],
+    };
+    const { container } = render(<SiteFeedRow entry={e} />);
+    expect(screen.getByText('New Method Evaluation Runs')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Workspace Lens Readout' }).getAttribute('href')).toBe(
+      '/evaluations/workspace-lens-readout',
+    );
+    expect(screen.getByText('Veeraraju')).toBeTruthy();
+    const table = screen.getByRole('table', { name: 'Runs' });
+    const rows = [...table.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.textContent));
+    expect(rows).toEqual([
+      ['Variant', 'Mistral Small 3.1', 'gemma-3-27b-it'],
+      ['J++ Lens', '🥇', '🥇'],
+      ['R-Lens', '🥈', '–'],
+      ['Jacobian Lens', '🥉', '–'],
+      ['Logit Lens', '4th', '🥈'],
+    ]);
+    expect(screen.getByRole('link', { name: 'Mistral Small 3.1' }).getAttribute('href')).toBe('/runs/abc');
+    expect(container.querySelector('[aria-label=Runs] th a[href^="/mistralai"]')).toBeNull();
   });
 });

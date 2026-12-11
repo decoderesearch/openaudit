@@ -54,7 +54,11 @@ LENS_KEYS = [
 ]
 VARIANTS = {"main": "main", "answer_swap": "answerSwap", "random_null": "randomNull"}
 # The seed metric key of each variant: `<prefix>` at the best scale, `<prefix>_scale_<s>` at each.
-PREFIXES = {"main": "swap_top1", "answer_swap": "answer_swap_top1", "random_null": "random_swap_top1"}
+PREFIXES = {
+    "main": "swap_top1",
+    "answer_swap": "answer_swap_top1",
+    "random_null": "random_swap_top1",
+}
 TOP = 5
 NOTE = (
     "OpenAudit ran this on {gpu} with the jpp_lens harness (commit {commit}). {lenses} The swap "
@@ -74,7 +78,24 @@ CB_JLENS = (
     "The J++ Lens is the Neuronpedia file; the J-Lens is Camila Blank's fit on 25 Pile prompts; "
     "the R-Lens is our fit on 64 WikiText-103 prompts."
 )
-LENS_TEXT = {"Qwen/Qwen3.5-9B": CB_JLENS, "Qwen/Qwen3.5-122B-A10B": CB_JLENS}
+VEERARAJU = (
+    "The J-Lens is the Neuronpedia file; the J++ Lens and the R-Lens are Veeraraju's fits on "
+    "WikiText-103 (64 prompts), from the Neuronpedia repository. The OpenAudit harness "
+    "(evals/workspace-lenses) ran each lens next to the logit lens."
+)
+VEERARAJU_ALL = (
+    "The J-Lens, the J++ Lens and the R-Lens are Veeraraju's fits on WikiText-103, from the "
+    "Neuronpedia repository. The OpenAudit harness (evals/workspace-lenses) ran each lens next to "
+    "the logit lens."
+)
+LENS_TEXT = {
+    "Qwen/Qwen3.5-9B": CB_JLENS,
+    "Qwen/Qwen3.5-122B-A10B": CB_JLENS,
+    "google/gemma-3-27b-it": VEERARAJU,
+    "Qwen/Qwen3.5-27B": VEERARAJU,
+    "meta-llama/Llama-3.3-70B-Instruct": VEERARAJU,
+    "mistralai/Mistral-Small-3.1-24B-Instruct-2503": VEERARAJU_ALL,
+}
 NAMES = {
     "r_lens": "R-Lens",
     "jacobian_lens": "J-Lens",
@@ -94,7 +115,11 @@ def lens_key(name: str) -> str:
 def gpu_text(gpus: list[str]) -> str:
     n = len(gpus)
     name = gpus[0].removeprefix("NVIDIA ") if gpus else "a GPU"
-    return f"one {name}" if n == 1 else f"{['', '', 'two', 'three', 'four'][n] or n} {name}s"
+    return (
+        f"one {name}"
+        if n == 1
+        else f"{['', '', 'two', 'three', 'four'][n] or n} {name}s"
+    )
 
 
 def words(cell: str | None) -> list[str]:
@@ -104,7 +129,9 @@ def words(cell: str | None) -> list[str]:
 def best_scales(trials: pd.DataFrame) -> dict[str, float]:
     """Each lens's scale with the most top-1 swaps over the counted main trials (ties go to the
     smaller scale), as `probe_swap.best_scale_rows`."""
-    main = trials[(trials["variant"] == "main") & (trials["clean_baseline_word_rank"] == 1)]
+    main = trials[
+        (trials["variant"] == "main") & (trials["clean_baseline_word_rank"] == 1)
+    ]
     hits = (
         main.assign(hit=main["success_word_rank"] <= 1)
         .groupby(["lens", "scale"])["hit"]
@@ -116,8 +143,10 @@ def best_scales(trials: pd.DataFrame) -> dict[str, float]:
 
 
 def build(folder: Path, items: dict[str, dict]) -> tuple[Path, dict[str, float]]:
-    slug = folder.glob("*_probe_swap_header.json").__next__().name.removesuffix(
-        "_probe_swap_header.json"
+    slug = (
+        folder.glob("*_probe_swap_header.json")
+        .__next__()
+        .name.removesuffix("_probe_swap_header.json")
     )
     header = json.loads((folder / f"{slug}_probe_swap_header.json").read_text())
     trials = pd.read_parquet(folder / f"{slug}_probe_swap_trials.parquet")
@@ -140,8 +169,18 @@ def build(folder: Path, items: dict[str, dict]) -> tuple[Path, dict[str, float]]
         rows = by_item.get(name)
         main = rows[rows["variant"] == "main"] if rows is not None else None
         clean = main.iloc[0] if main is not None and len(main) else None
-        reply = words(clean["clean_top_word_tokens"])[0].strip() if clean is not None else ""
-        why = "token" if clean is None else None if clean["clean_baseline_word_rank"] == 1 else "wrong"
+        reply = (
+            words(clean["clean_top_word_tokens"])[0].strip()
+            if clean is not None
+            else ""
+        )
+        why = (
+            "token"
+            if clean is None
+            else None
+            if clean["clean_baseline_word_rank"] == 1
+            else "wrong"
+        )
         scores = {}
         runs: dict[str, dict] = {}
         for r in rows.itertuples() if rows is not None else []:
@@ -153,7 +192,11 @@ def build(folder: Path, items: dict[str, dict]) -> tuple[Path, dict[str, float]]
                     "answerRank": int(r.baseline_word_rank),
                     "top": words(r.swapped_top_word_tokens),
                     "editNorm": round(float(r.edit_norm_ratio), 4),
-                    **({"to": r.target_surface.strip()} if r.variant == "random_null" else {}),
+                    **(
+                        {"to": r.target_surface.strip()}
+                        if r.variant == "random_null"
+                        else {}
+                    ),
                 }
             )
             if why:
@@ -169,7 +212,9 @@ def build(folder: Path, items: dict[str, dict]) -> tuple[Path, dict[str, float]]
                 continue
             # Top-5 counts only the trials where the new answer is not in the top five before.
             if r.clean_success_word_rank > TOP:
-                scores[f"{key}/swap_top5"] = Score(value=int(r.success_word_rank <= TOP))
+                scores[f"{key}/swap_top5"] = Score(
+                    value=int(r.success_word_rank <= TOP)
+                )
             hits[key].append(hit)
             top = ", ".join(words(r.swapped_top_word_tokens)[:3])
             scores[key] = Score(
@@ -182,7 +227,11 @@ def build(folder: Path, items: dict[str, dict]) -> tuple[Path, dict[str, float]]
         metadata = {
             "category": item["category"],
             "scored": not why,
-            **({"notScored": WHY_NOT[why].format(reply=reply, answer=item["answer"])} if why else {}),
+            **(
+                {"notScored": WHY_NOT[why].format(reply=reply, answer=item["answer"])}
+                if why
+                else {}
+            ),
             "probeSwap": {
                 "layers": header["layers"],
                 "scales": header["scales"],
@@ -249,7 +298,9 @@ def build(folder: Path, items: dict[str, dict]) -> tuple[Path, dict[str, float]]
                     commit=JPP_COMMIT[:8],
                     lenses=LENS_TEXT.get(subject, NP_LENSES),
                     scales=", ".join(f"{s:g}" for s in header["scales"]),
-                    best="; ".join(f"{NAMES[k]} {s:g}" for k, s in sorted(best.items())),
+                    best="; ".join(
+                        f"{NAMES[k]} {s:g}" for k, s in sorted(best.items())
+                    ),
                     space=SPACE if strip else "",
                 ),
             },
@@ -272,13 +323,18 @@ def main():
         for i in json.loads((CACHE / "probe-swap-items.json").read_text())["items"]
     }
     folders = sorted(
-        p.parent for p in CACHE.glob("*/*_probe_swap_header.json") if "-cb-" not in p.parent.name
+        p.parent
+        for p in CACHE.glob("*/*_probe_swap_header.json")
+        if "-cb-" not in p.parent.name
     )
     if args.only:
         folders = [f for f in folders if f.name in args.only.split(",")]
     for f in folders:
         out, rates = build(f, items)
-        print(f"{f.name}: swap top-1 {rates} -> {out} ({out.stat().st_size >> 10} KB)", flush=True)
+        print(
+            f"{f.name}: swap top-1 {rates} -> {out} ({out.stat().st_size >> 10} KB)",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

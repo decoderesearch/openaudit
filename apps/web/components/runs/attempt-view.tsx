@@ -680,7 +680,7 @@ function Scores({
                       )}
                     </td>
                     <td className="px-3 py-1.5 text-center font-mono text-[11px]/4 font-medium whitespace-nowrap text-slate-800 tabular-nums">
-                      {missed != null && of === 1 ? (
+                      {missed != null && (of === 1 || !missed) ? (
                         <span className={cn('font-sans', missed ? 'text-rose-700' : 'font-normal text-slate-500')}>
                           {missed ? 'Missed' : 'Passed'}
                         </span>
@@ -737,7 +737,7 @@ function Scores({
         regex={wsb?.regex}
         names={Object.fromEntries(version.scores.map((s) => [s.key, s.displayName]))}
       />
-      {explained.length > 0 && (
+      {explained.length > 0 && !probeSwapOf(found.transcript) && (
         <Fact label={explained.length > 1 ? 'Explanations' : 'Explanation'}>
           <span className="flex flex-col gap-y-2">
             {explained.map(([text, names]) => (

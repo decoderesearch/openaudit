@@ -2315,6 +2315,10 @@ export interface MethodArtifact {
    * The files to download, as the weights of a probe. Each has a `url`, a `mirror`, or both.
    */
   files?: MethodArtifactFile[];
+  /**
+   * Who fitted or trained this artifact's file, when that is not the variant's authors. The artifact rows of the method and variant pages show them.
+   */
+  credits?: Credit[];
 }
 /**
  * One place in the subject model where an artifact reads or writes.

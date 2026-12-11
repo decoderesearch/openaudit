@@ -3,6 +3,7 @@ import { EvalLink } from '@/components/eval-link';
 import Link from '@/components/link';
 import { LinkRow } from '@/components/link-row';
 import { HEAD } from '@/components/methods/brief';
+import { CreditNames } from '@/components/methods/credit-names';
 import { ROW, TABLE, TABLE_BOX, THEAD } from '@/components/methods/table';
 import { PromptText } from '@/components/methods/variant-prompts';
 import { Page, PageHeader } from '@/components/page';
@@ -141,6 +142,7 @@ export default async function ArtifactPage({ params }: Props) {
         !a.sourceUrl && <span className="text-slate-400">Not recorded</span>
       ),
     ],
+    ['Fitted by', !!a.credits?.length && <CreditNames key="f" credits={a.credits} />],
     [
       files.length > 0 ? 'Repository' : 'Files',
       a.sourceUrl && (

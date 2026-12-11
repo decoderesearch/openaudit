@@ -19,7 +19,7 @@ export const HOME_BOX = 'bg-linear-to-b from-slate-200 to-slate-100';
 /** The head of a home page column, with a `MenuPageLink` at its left. */
 export const HOME_HEAD = 'h-auto px-3 pt-3 pb-3 sm:px-3';
 /** The part of a home page column that scrolls, below its `HOME_HEAD`. */
-export const HOME_SCROLL = 'pt-3';
+export const HOME_SCROLL = 'no-scrollbar pt-3';
 /** A `MenuPageLink` in a `HOME_HEAD`: larger than in the menus. */
 export const HOME_BUTTON = 'h-7 px-4 text-[13px]';
 
@@ -90,7 +90,7 @@ export function HomeModels({
       inset
       cards
       chain
-      wheelFrom="left"
+      wheelFrom="gaps"
       hideEnd
       headClassName={cn(HOME_HEAD, 'flex-wrap gap-y-2.5')}
       boxClassName={HOME_BOX}

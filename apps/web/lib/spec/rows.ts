@@ -957,6 +957,7 @@ export function methodArtifactToRow(a: MethodArtifact): Prisma.MethodArtifactUnc
     license: a.license ?? null,
     sourceUrl: a.sourceUrl ?? null,
     files: toJson(a.files ?? []),
+    credits: toJson(a.credits ?? []),
   };
 }
 
@@ -972,6 +973,7 @@ export function methodArtifactFromRow(r: MethodArtifactRow): MethodArtifact {
     params: fromJson<MethodArtifact['params']>(r.params),
     ...present({ modelId: r.modelId, revision: r.revision, license: r.license, sourceUrl: r.sourceUrl }),
     ...(files.length > 0 && { files }),
+    ...credits(r.credits),
   };
 }
 

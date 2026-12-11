@@ -6,6 +6,8 @@ const db = vi.hoisted(() => ({
   eval: { findMany: vi.fn() },
   method: { findMany: vi.fn() },
   evalVersion: { findMany: vi.fn() },
+  methodArtifact: { findMany: vi.fn() },
+  evalRun: { findMany: vi.fn().mockResolvedValue([]) },
   $queryRaw: vi.fn(),
 }));
 vi.mock('@/lib/db', () => ({ prisma: db }));
@@ -35,6 +37,8 @@ vi.mock('@/lib/server/method-benchmarks', () => ({
 }));
 
 const { siteFeedPage, variantResults } = await import('./site-events');
+const { getEvalBoard } = await import('@/lib/server/methods');
+const { valueKey } = await import('@/lib/methods');
 
 let n = 0;
 const event = (kind: string, refs: Record<string, string>, data: object = {}, at = '2026-11-03T10:00:00Z') => ({
@@ -197,6 +201,81 @@ describe('siteFeedPage', () => {
       ['new_eval', 'MX', '2026-10-30'],
       ['new_eval_version', 'MX', '2026-10-30'],
       ['new_eval', 'Eval', '2026-10-10'],
+    ]);
+  });
+
+  it("shows new runs on a method eval: each model with its variants' places, and the fitters", async () => {
+    rows([
+      event(
+        'new_method_eval_runs',
+        { evalSlug: 'b1' },
+        {
+          runs: [
+            { method: 'probes', variant: 'dyl', subject: 'org/model' },
+            { method: 'probes', variant: 'x', subject: 'org/model' },
+            { method: 'probes', variant: 'x', subject: 'org/new' },
+            { method: 'probes', variant: 'private-one', subject: 'org/new' },
+          ],
+        },
+      ),
+    ]);
+    // b1's newest version, with a headline metric.
+    db.evalVersion.findMany.mockImplementation(async ({ where }: { where: { eval: { slug?: string } } }) =>
+      where.eval.slug === 'b1'
+        ? [
+            {
+              id: 'b1v',
+              evalId: 'b1e',
+              version: '1',
+              status: 'published',
+              scores: [],
+              metrics: [{ key: 'auroc', displayName: 'AUROC', direction: 'higher_is_better', headline: true }],
+              credits: [],
+            },
+          ]
+        : [],
+    );
+    const key = valueKey('b1', 'auroc');
+    const variant = (id: string, slug: string) => ({ id, slug, baseline: false, method: { slug: 'probes' } });
+    vi.mocked(getEvalBoard).mockResolvedValue({
+      variants: [variant('vx', 'x'), variant('vd', 'dyl')],
+      artifacts: [
+        { id: 'a1', variantId: 'vx', subject: 'org/model', values: { [key]: 0.5 } },
+        { id: 'a2', variantId: 'vd', subject: 'org/model', values: { [key]: 0.7 } },
+        { id: 'a3', variantId: 'vx', subject: 'org/new', values: { [key]: 0.9 } },
+      ],
+    } as unknown as Awaited<ReturnType<typeof getEvalBoard>>);
+    const art = (subject: string, slug: string, displayName: string, credits: object[]) => ({
+      subject,
+      credits,
+      variant: { slug, displayName, method: { slug: 'probes', displayName: 'Linear Probes' } },
+    });
+    db.methodArtifact.findMany.mockResolvedValue([
+      art('org/model', 'x', 'X', [{ name: 'Veeraraju' }]),
+      art('org/model', 'dyl', 'DYL', [{ name: 'Veeraraju' }]),
+      art('org/new', 'x', 'X', [{ name: 'Sam' }]),
+    ]);
+    const { entries } = await siteFeedPage(0);
+    expect(entries).toEqual([
+      expect.objectContaining({
+        kind: 'new_method_eval_runs',
+        title: 'B1',
+        eval: 'b1',
+        href: '/evaluations/b1',
+        subject: 'method',
+        by: 'Veeraraju, Sam',
+        runs: [
+          {
+            label: 'Model',
+            href: '/org/model',
+            places: [
+              { label: 'DYL', href: '/methods/probes/dyl', place: 1, of: 2 },
+              { label: 'X', href: '/methods/probes/x', place: 2, of: 2 },
+            ],
+          },
+          { label: 'new', places: [{ label: 'X', href: '/methods/probes/x', place: 1, of: 1 }] },
+        ],
+      }),
     ]);
   });
 

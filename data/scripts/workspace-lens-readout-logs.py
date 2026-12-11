@@ -84,8 +84,22 @@ CB_JLENS = (
     "The J++ Lens is the Neuronpedia file; the J-Lens is Camila Blank's fit on 25 Pile prompts; "
     "the R-Lens is our fit on 64 WikiText-103 prompts."
 )
+VEERARAJU = (
+    "The J-Lens is the Neuronpedia file; the J++ Lens and the R-Lens are Veeraraju's fits on "
+    "WikiText-103 (64 prompts), from the Neuronpedia repository. The OpenAudit harness "
+    "(evals/workspace-lenses) ran each lens next to the logit lens."
+)
+VEERARAJU_ALL = (
+    "The J-Lens, the J++ Lens and the R-Lens are Veeraraju's fits on WikiText-103, from the "
+    "Neuronpedia repository. The OpenAudit harness (evals/workspace-lenses) ran each lens next to "
+    "the logit lens."
+)
 # The GPUs and the lens sources of each model, if they are not one H200 and NP_LENSES.
 RUNS = {
+    "google/gemma-3-27b-it": ("one H200", VEERARAJU),
+    "Qwen/Qwen3.5-27B": ("one H200", VEERARAJU),
+    "meta-llama/Llama-3.3-70B-Instruct": ("two H200s", VEERARAJU),
+    "mistralai/Mistral-Small-3.1-24B-Instruct-2503": ("one H200", VEERARAJU_ALL),
     "Qwen/Qwen3.5-9B": ("one H200", CB_JLENS),
     "Qwen/Qwen3.5-122B-A10B": ("three H200s", CB_JLENS),
     "deepseek-ai/DeepSeek-V4-Flash": (
@@ -124,9 +138,11 @@ def build(path: Path, logs: str) -> tuple[Path, dict[str, float]]:
     subject = header["model"]
     strip = header.get("strip_word_answers", False)
     dedup = header.get("dedup", False)
-    gpu = (STRIP_GPUS.get(subject) if strip else None) or RUNS.get(subject, ("one H200",))[0]
+    gpu = (STRIP_GPUS.get(subject) if strip else None) or RUNS.get(
+        subject, ("one H200",)
+    )[0]
     layers = header["layers"]
-    readout = READOUT_LAYERS[subject]
+    readout = READOUT_LAYERS.get(subject, layers)
     at = [layers.index(x) for x in readout]
     keys = {name: lens_key(name) for name in header["lenses"]}
     model = f"hf/{subject}"
@@ -167,7 +183,9 @@ def build(path: Path, logs: str) -> tuple[Path, dict[str, float]]:
             scores[f"{key}/recall_at_1"] = Score(value=round(top1, 4))
             scores[f"{key}/{row['eval']}_recall_at_10"] = Score(value=round(value, 4))
             if dedup:
-                deduped = {t: min(r[i] for i in at) for t, r in d["dedup_ranks"].items()}
+                deduped = {
+                    t: min(r[i] for i in at) for t, r in d["dedup_ranks"].items()
+                }
                 hit = sum(r <= K for r in deduped.values()) / len(deduped)
                 scores[f"{key}/dedup_recall_at_10"] = Score(value=round(hit, 4))
         metadata = {
@@ -252,8 +270,12 @@ def build(path: Path, logs: str) -> tuple[Path, dict[str, float]]:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="Sample files, separated by commas (default: all).")
-    ap.add_argument("--strip", action="store_true", help="The 2026-10.3 samples and logs.")
-    ap.add_argument("--dedup", action="store_true", help="The 2026-10.4 samples and logs.")
+    ap.add_argument(
+        "--strip", action="store_true", help="The 2026-10.3 samples and logs."
+    )
+    ap.add_argument(
+        "--dedup", action="store_true", help="The 2026-10.4 samples and logs."
+    )
     args = ap.parse_args()
     samples, logs = (
         ("samples-dedup", "logs-dedup")

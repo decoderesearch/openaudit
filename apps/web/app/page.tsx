@@ -59,6 +59,11 @@ export default async function HomePage() {
       <Page className="pt-6 sm:pt-6 lg:px-6 lg:pt-5 lg:pb-4">
         <div className={COLUMNS}>
           <Suspense fallback={<div className={cn(LIST, LOADING)} />}>
+            <Fold size="lg" more="Show more updates">
+              <HomeUpdates first={news} className={LIST} />
+            </Fold>
+          </Suspense>
+          <Suspense fallback={<div className={cn(LIST, LOADING)} />}>
             <Fold size="lg" more="Show more models">
               <HomeModels models={models} count={counts?.models} evalCount={modelEvals?.length} className={LIST} />
             </Fold>
@@ -88,11 +93,6 @@ export default async function HomePage() {
               </Fold>
             </Suspense>
           )}
-          <Suspense fallback={<div className={cn(LIST, LOADING)} />}>
-            <Fold size="lg" more="Show more updates">
-              <HomeUpdates first={news} className={LIST} />
-            </Fold>
-          </Suspense>
         </div>
       </Page>
     </>

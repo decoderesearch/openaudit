@@ -12,6 +12,7 @@ export const SITE_EVENT_KINDS = [
   'new_method',
   'new_variant',
   'new_leader',
+  'new_method_eval_runs',
 ] as const;
 export type SiteEventKind = (typeof SITE_EVENT_KINDS)[number];
 
@@ -24,6 +25,8 @@ export type SiteEventData = {
   changes?: string;
   /** new_method: the variants that came with it (the feed shows the public ones). */
   variants?: { slug: string; label: string }[];
+  /** new_method_eval_runs: each variant's new results on a model (its Hub name). */
+  runs?: EvalRun[];
   /** new_leader: the eval's score column, and the #1 before and after. */
   metric?: string;
   old?: LeaderRef;
@@ -116,6 +119,30 @@ export function newVariantEvent(
   };
 }
 
+/** A variant (by method and slug) with results on a model (`subject`, its Hub name). */
+export type EvalRun = { method: string; variant: string; subject: string };
+
+/** A short hash of `text` (32-bit FNV-1a), for event keys. */
+function hash(text: string) {
+  let h = 0x811c9dc5;
+  for (const c of text) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+/** A batch of new runs on a method eval: variants that were there before got results on models
+ * that had none of them. Keyed by the eval and the runs, so a later batch gets its own event. */
+export function newMethodEvalRunsEvent(e: Named & { slug: string }, runs: EvalRun[], at: Date): SiteEventInput {
+  const subjects = [...new Set(runs.map((r) => r.subject))];
+  return {
+    key: `method-eval-runs:${e.slug}:${hash(runs.map((r) => `${r.method}/${r.variant}|${r.subject}`).join('\n'))}`,
+    kind: 'new_method_eval_runs',
+    occurredAt: at,
+    evalSlug: e.slug,
+    title: `${e.displayName}: ${subjects.map((s) => s.split('/').pop()).join(', ')}`,
+    data: { runs },
+  };
+}
+
 /** The #1 of each method eval, by eval slug. */
 export type MethodLeaders = Map<string, { label: string; metric: string; leader: LeaderRef }>;
 
@@ -195,6 +222,47 @@ export function methodEvents(
     if (m && !fresh.has(m.id)) out.push(newVariantEvent(m, v, at));
   }
   return out;
+}
+
+/** A variant's results on a model (`subject`, its Hub name) on a method eval (of any version). */
+export type RunOn = { evalId: string; variantId: string; subject: string };
+
+/**
+ * The events of a method import for new runs on method evals: for each eval that had results
+ * before, the variants that were there before and have results now on a model that had none of
+ * them on the eval. New evals, methods and variants have their own events. `before` and `after`:
+ * the results in the database before and after the import; `fresh`: the ids of the methods and
+ * variants that the import creates.
+ */
+export function methodEvalRunsEvents(
+  before: RunOn[],
+  after: RunOn[],
+  evals: (Named & { id: string; slug: string })[],
+  methods: MethodLike[],
+  variants: (VariantLike & { id: string })[],
+  fresh: Set<string>,
+  at: Date,
+): SiteEventInput[] {
+  const key = (r: RunOn) => `${r.evalId}|${r.variantId}|${r.subject}`;
+  const had = new Set(before.map(key));
+  const ran = new Set(before.map((r) => r.evalId));
+  const found = new Map<string, Map<string, EvalRun>>();
+  for (const r of after) {
+    if (had.has(key(r)) || !ran.has(r.evalId)) continue;
+    const v = variants.find((x) => x.id === r.variantId);
+    const m = v && methods.find((x) => x.id === v.methodId);
+    if (!v || !m || fresh.has(v.id) || fresh.has(m.id)) continue;
+    const runs = found.get(r.evalId) ?? new Map<string, EvalRun>();
+    found.set(r.evalId, runs.set(key(r), { method: m.slug, variant: v.slug, subject: r.subject }));
+  }
+  return [...found].flatMap(([evalId, runs]) => {
+    const e = evals.find((x) => x.id === evalId);
+    const list = [...runs.values()].sort(
+      (a, b) =>
+        a.subject.localeCompare(b.subject) || a.method.localeCompare(b.method) || a.variant.localeCompare(b.variant),
+    );
+    return e ? [newMethodEvalRunsEvent(e, list, at)] : [];
+  });
 }
 
 const toRow = (e: SiteEventInput): Prisma.SiteEventCreateManyInput => ({

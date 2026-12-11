@@ -277,7 +277,8 @@ export default async function EvalPage({ params, searchParams }: Props) {
         </Link>
       </Fragment>
     ));
-  // Each model of the leaderboard, with its run.
+  // Each model of the leaderboard, with its run, or its model page when no run is imported (results
+  // from a lens submitter, say).
   const boardSubjects = board
     ? Object.fromEntries(
         Object.entries(
@@ -285,7 +286,7 @@ export default async function EvalPage({ params, searchParams }: Props) {
             board.subjects,
             boardRows.map((r) => r.subject),
           ),
-        ).map(([n, l]) => [n, { label: l.label, href: runOf.get(n) }]),
+        ).map(([n, l]) => [n, { label: l.label, href: runOf.get(n) ?? l.href }]),
       )
     : {};
   // The leaderboard of each metric with values, the headline first.

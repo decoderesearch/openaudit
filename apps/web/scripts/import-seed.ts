@@ -28,7 +28,14 @@ import { groupValue } from '@/lib/methods';
 import { LADDERS } from '@/lib/model-ladders';
 import { OWNER_ROUTES } from '@/lib/model-links';
 import { methodLeaders } from '@/lib/server/site-events';
-import { evalEvents, evalVersionKey, leaderChanges, methodEvents, recordSiteEvents } from '@/lib/site-events';
+import {
+  evalEvents,
+  evalVersionKey,
+  leaderChanges,
+  methodEvalRunsEvents,
+  methodEvents,
+  recordSiteEvents,
+} from '@/lib/site-events';
 import {
   MODEL_INCLUDE,
   commitmentFromRow,
@@ -287,6 +294,23 @@ const canonical = (value: unknown): string =>
           .map((k) => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`)
           .join(',')}}`
       : JSON.stringify(value);
+
+/**
+ * The name of a checkpoint of a seed model: the base model of a tuned one gets the tuned model's
+ * name without its marker ("Gemma 4 31B IT" gives google/gemma-4-31B "Gemma 4 31B", and
+ * google/gemma-3-27b-pt "Gemma 3 27B PT"), or with " Base" when the name has no marker ("OLMo 2 7B"
+ * gives "OLMo 2 7B Base"). Other checkpoints keep their repo name.
+ */
+function checkpointName(repo: string, m: { id: string; displayName: string }) {
+  const main = m.id.replace(/[-_](it|instruct|chat)$/i, '');
+  const marker = /[-_](pt|base)$/i.exec(repo);
+  const plain = marker ? repo.slice(0, marker.index) : repo;
+  if (plain.toLowerCase() !== main.toLowerCase() || plain.toLowerCase() === m.id.toLowerCase())
+    return repo.split('/')[1];
+  const name = m.displayName.replace(/[\s-](IT|Instruct|Chat)$/, '');
+  const tag = marker ? (marker[1].toLowerCase() === 'pt' ? 'PT' : 'Base') : name === m.displayName ? 'Base' : '';
+  return tag ? `${name} ${tag}` : name;
+}
 
 // --- Models: parents from Hub tags ---------------------------------------------------------------
 
@@ -569,7 +593,7 @@ async function main() {
       drafts.set(key, {
         source: 'hf',
         name: repo,
-        displayName: repo.split('/')[1],
+        displayName: checkpointName(repo, m),
         organizationId: orgId.get(m.organizationId)!,
         aliases: [],
         facts: { ...hubFacts(repo), ...(releaseDate && { releaseDate }) },
@@ -1230,8 +1254,29 @@ async function importMethods(
   report(pa, (a) => a.key);
   const pr = plan('Method results', results, oldResults, resultKey);
   report(pr, (r) => `${artifacts.find((a) => a.id === r.artifactId)?.key} ${r.metric} = ${r.value}`);
-  const events = methodEvents(pm.create, pvar.create, methods, new Date());
-  console.log(`Latest Updates: ${events.length} method events`);
+  const at = new Date();
+  // Each variant's results on each model on each eval, before and after: for new runs.
+  const evalOf = new Map(versions.map((v) => [v.id, v.evalId]));
+  const runsOn = (rs: MethodResult[], arts: Map<string, MethodArtifact>) =>
+    rs.flatMap((r) => {
+      const a = arts.get(r.artifactId);
+      const evalId = evalOf.get(r.evalVersionId);
+      return a && evalId ? [{ evalId, variantId: a.variantId, subject: a.subject }] : [];
+    });
+  const oldById = new Map([...oldArtifacts.values()].map((a) => [a.id, a]));
+  const events = [
+    ...methodEvents(pm.create, pvar.create, methods, at),
+    ...methodEvalRunsEvents(
+      runsOn([...oldResults.values()], oldById),
+      runsOn(results, new Map(artifacts.map((a) => [a.id, a]))),
+      evals,
+      methods,
+      variants,
+      new Set([...pm.create, ...pvar.create].map((x) => x.id)),
+      at,
+    ),
+  ];
+  for (const e of events) console.log(`  + ${e.kind}: ${e.title}`);
   if (!APPLY) return;
 
   const missing = [...new Set(results.map((r) => r.evalVersionId))].filter((id) => !knownVersions.has(id));

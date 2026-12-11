@@ -11,17 +11,36 @@ const ITEM_LINK = 'relative z-10 font-medium hover:text-sky-800 hover:underline'
  * (emerald when better, rose when worse). A grid, so that a long name shrinks and the table never
  * scrolls sideways. `plain`: the variants as text, not links (as in a menu item, which is a link
  * itself). */
-export function TopThree({ top, plain = false, className }: { top: FeedTop; plain?: boolean; className?: string }) {
+export function TopThree({
+  top,
+  plain = false,
+  tight = false,
+  className,
+}: {
+  top: FeedTop;
+  plain?: boolean;
+  /** Smaller text and rows, as the feed's tables. */
+  tight?: boolean;
+  className?: string;
+}) {
   const changes = top.rows.some((r) => r.change);
   const num = 'px-1.5 text-center font-mono text-[11px]';
   return (
-    <div className={cn('mt-2.5 ml-[10%] w-max max-w-[90%] min-w-1/2 text-xs/snug text-slate-600', className)}>
+    <div
+      className={cn(
+        'mt-2.5 ml-[10%] w-max max-w-[90%] min-w-1/2 text-xs/snug text-slate-600',
+        tight && 'text-[11px]/snug',
+        className,
+      )}
+    >
       <div className="mb-1 text-right text-[10px] text-slate-500">{top.metric}</div>
       <div
         role="table"
         aria-label="Top 3"
         className={cn(
           'grid items-baseline gap-y-0.5',
+          // Each cell 2px above and below, as the rows of the feed's runs table.
+          tight && 'gap-y-0 *:*:py-[2px]',
           changes ? 'grid-cols-[auto_minmax(0,1fr)_auto_auto]' : 'grid-cols-[auto_minmax(0,1fr)_auto]',
         )}
       >
@@ -36,7 +55,7 @@ export function TopThree({ top, plain = false, className }: { top: FeedTop; plai
                   {r.label}
                 </span>
               ) : (
-                <Link href={r.href} className={cn(ITEM_LINK, 'block truncate')} title={r.label}>
+                <Link data-own-link href={r.href} className={cn(ITEM_LINK, 'block truncate')} title={r.label}>
                   {r.label}
                 </Link>
               )}

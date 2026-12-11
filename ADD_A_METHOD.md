@@ -168,6 +168,11 @@ When the source has files to download (probe weights), give each artifact `files
 `[{ "name", "url", "sha256", "bytes" }]`, with the `url` at a commit (Hugging Face
 `resolve/<commit>/<file>`). `fetch-aisi-lie-detection.mjs` reads them from the Hub.
 
+When someone other than the variant's authors fitted or trained an artifact's file, give the
+artifact `credits` (`[{ "name": "Veeraraju", "url": "https://huggingface.co/Veeraraju" }]`). The
+variant page's artifact rows show them ("Fitted by Veeraraju"), and so does Latest Updates when the
+method gets its first results on a model.
+
 ## 6. Import the seed (ask the user first)
 
 First save a copy of each new artifact file in R2. The site links to that copy, so a download

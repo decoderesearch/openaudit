@@ -3,6 +3,7 @@
 // same L0), each variant's value is read off the line through its own artifacts, never past their
 // range. Pure, so pages and tests share it.
 import type {
+  Credit,
   Direction,
   EvalLink,
   MethodAccess,
@@ -77,6 +78,8 @@ export type ArtifactPoint = {
   params: MethodArtifact['params'];
   sourceUrl: string | null;
   files?: MethodArtifactFile[];
+  /** Who fitted or trained the file, when not the variant's authors. */
+  credits?: Credit[];
   values: Record<string, number>;
 };
 

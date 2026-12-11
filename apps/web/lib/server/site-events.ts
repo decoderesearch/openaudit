@@ -8,11 +8,13 @@ import { plainText } from '@/lib/org-research';
 import { LISTED_METHOD, modelPath, SHOWN_MODEL } from '@/lib/server/catalog';
 import { loadMethodBenchmarks, methodBenchmarks, type MethodBenchmark } from '@/lib/server/method-benchmarks';
 import { getEvalBoard } from '@/lib/server/methods';
+import { runPath } from '@/lib/server/runs';
 import { snippetFeed } from '@/lib/server/snippet-feed';
 import { ttlCache } from '@/lib/server/ttl-cache';
 import type { LeaderRef, MethodLeaders, SiteEventData, SiteEventKind } from '@/lib/site-events';
 import { evalVersionFromRow } from '@/lib/spec/rows';
-import type { EvalVersion, MetricDef } from '@openaudit/spec';
+import { TOPIC_LABELS, topicPath } from '@/lib/topics';
+import type { EvalVersion, MetricDef, Topic } from '@openaudit/spec';
 
 /** A link with its text. */
 export type FeedLink = { label: string; href: string };
@@ -34,6 +36,14 @@ export type FeedTop = { metric: string; rows: TopRow[] };
 
 /** A variant of a new method, with its medals (its places in the top 3, the best first). */
 export type FeedVariant = FeedLink & { medals: number[] };
+
+/** new_method_eval_runs: a variant's place on a model, `place` of `of`; none with no headline
+ * result. `baseline`: not ranked, so the place it would take, of the ranked ones and it. */
+export type FeedPlace = FeedLink & { place?: number; of?: number; baseline?: true };
+
+/** new_method_eval_runs: one model (its page, when the catalog has it) and the places of its new
+ * runs, the best first. */
+export type FeedRuns = { label: string; href?: string; runHref?: string; places: FeedPlace[] };
 
 /** One item of the home page's Latest Updates. `date`: YYYY-MM-DD (UTC). `title`: the model, eval
  * or method, with `href` its page; `eval` when it is an eval (for `EvalLink`). */
@@ -58,11 +68,16 @@ export type SiteFeedEntry = {
   audit?: FeedAudit;
   /** Plain text: the eval's or method's summary, or what is new in a version. */
   text?: string;
+  /** new_eval of a methods eval: what it evaluates, its method, or its topics when it has more
+   * than one method (as its page says). */
+  for?: FeedLink[];
   /** new_variant: its method, and its place on each method eval, the best first. */
   method?: FeedLink;
   results?: VariantResult[];
   /** new_method: its variants. */
   variants?: FeedVariant[];
+  /** new_method_eval_runs: the models with new runs. */
+  runs?: FeedRuns[];
   /** new_leader: the #1 before and after. The feed does not show their scores. */
   old?: LeaderRef;
   new?: LeaderRef;
@@ -124,6 +139,44 @@ async function versionBoard(slug: string, v: EvalVersion, metric: MetricDef) {
     href: variantPath(m.variant.method.slug, m.variant.slug),
     value: m.median,
   }));
+}
+
+type Place = { place: number; of: number; baseline?: true };
+
+/** Each variant's place on each model (by Hub name) in the newest published version of method eval
+ * `slug`, on its headline metric, by variant page. A baseline gets the place it would take. */
+export async function evalPlaces(slug: string): Promise<Map<string, Map<string, Place>>> {
+  const out = new Map<string, Map<string, Place>>();
+  const [v] = (await prisma.evalVersion.findMany({ where: { status: 'published', eval: { slug } } }))
+    .map(evalVersionFromRow)
+    .sort(newestVersionFirst);
+  const metric = v?.metrics.find((m) => m.headline);
+  if (!v || !metric) return out;
+  const board = await getEvalBoard(v.id);
+  const href = (id: string) => {
+    const x = board.variants.find((b) => b.id === id)!;
+    return variantPath(x.method.slug, x.slug);
+  };
+  const rows = subjectBoard({
+    variants: board.variants,
+    artifacts: board.artifacts,
+    key: valueKey(slug, metric.key),
+    direction: metric.direction,
+  });
+  for (const row of rows) {
+    const places = new Map<string, Place>();
+    const values = [...row.cells.values()].map((c) => c.value);
+    for (const [id, c] of row.cells) places.set(href(id), { place: c.rank, of: row.cells.size });
+    if (metric.direction !== 'neither')
+      for (const [id, value] of row.baselineValues)
+        places.set(href(id), {
+          place: 1 + values.filter((x) => better(metric.direction, x, value)).length,
+          of: row.cells.size + 1,
+          baseline: true,
+        });
+    out.set(row.subject, places);
+  }
+  return out;
 }
 
 /** The top 3 of version `i` of `versions` (published, newest first) on the metric that it adds or
@@ -207,7 +260,7 @@ async function loadSiteFeed(): Promise<SiteFeedEntry[]> {
     }),
     prisma.eval.findMany({
       where: { slug: { in: slugs('evalSlug') }, visibility: 'public' },
-      select: { slug: true, displayName: true, summary: true, subjects: true, maintainers: true },
+      select: { slug: true, displayName: true, summary: true, subjects: true, topics: true, maintainers: true },
     }),
     prisma.method.findMany({
       where: { ...LISTED_METHOD, slug: { in: slugs('methodSlug') } },
@@ -261,6 +314,50 @@ async function loadSiteFeed(): Promise<SiteFeedEntry[]> {
       : undefined;
   };
   const ranked = new Set(benches.filter((b) => b.ranked.length).map((b) => b.slug));
+  // New runs on method evals: the models, the variants and credits of their artifacts, and each
+  // variant's place on each model.
+  const runEvents = events.filter((e) => e.kind === 'new_method_eval_runs' && e.evalSlug);
+  const runsOf = (e: (typeof events)[number]) => (e.data as SiteEventData).runs ?? [];
+  const subjects = [...new Set(runEvents.flatMap((e) => runsOf(e).map((r) => r.subject)))];
+  const runSlugs = [...new Set(runEvents.map((e) => e.evalSlug!))];
+  const [subjectModels, credited, boards, evalRuns] = subjects.length
+    ? await Promise.all([
+        prisma.model.findMany({
+          where: { ...SHOWN_MODEL, name: { in: subjects } },
+          select: { source: true, name: true, displayName: true },
+        }),
+        prisma.methodArtifact.findMany({
+          where: { subject: { in: subjects }, variant: { visibility: 'public', method: LISTED_METHOD } },
+          orderBy: { key: 'asc' },
+          select: {
+            subject: true,
+            credits: true,
+            variant: {
+              select: { slug: true, displayName: true, method: { select: { slug: true, displayName: true } } },
+            },
+          },
+        }),
+        Promise.all(runSlugs.map(async (s) => [s, await evalPlaces(s).catch(() => undefined)] as const)),
+        // Each model's newest public run on each eval, which a model column opens.
+        prisma.evalRun.findMany({
+          where: {
+            status: 'succeeded',
+            visibility: 'public',
+            eval: { slug: { in: runSlugs } },
+            model: { name: { in: subjects }, hidden: false },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, eval: { select: { slug: true } }, model: { select: { name: true } } },
+        }),
+      ])
+    : [[], [], [], []];
+  const runOn = new Map<string, string>();
+  for (const r of evalRuns) {
+    const k = `${r.eval.slug}|${r.model.name}`;
+    if (!runOn.has(k)) runOn.set(k, runPath(r));
+  }
+  const subjectModel = new Map(subjectModels.map((m) => [m.name, m]));
+  const placesOn = new Map(boards);
   // The top 3 of each new version of a methods eval.
   const tops = new Map(
     await Promise.all(
@@ -292,6 +389,33 @@ async function loadSiteFeed(): Promise<SiteFeedEntry[]> {
     return methodEval(e.evalSlug) && ranked.has(e.evalSlug) ? e.occurredAt : null;
   };
 
+  const forOf = new Map(
+    await Promise.all(
+      events
+        .filter((e) => e.kind === 'new_eval' && e.evalSlug && methodEval(e.evalSlug))
+        .map(async (e): Promise<[string, FeedLink[]]> => {
+          const ev = evalBy.get(e.evalSlug!)!;
+          const ms = await prisma.method.findMany({
+            where: {
+              ...LISTED_METHOD,
+              variants: {
+                some: { artifacts: { some: { results: { some: { evalVersion: { eval: { slug: ev.slug } } } } } } },
+              },
+            },
+            orderBy: { displayName: 'asc' },
+            select: { slug: true, displayName: true },
+          });
+          const topics = (ev.topics ?? []).filter((t): t is Topic => t in TOPIC_LABELS);
+          return [
+            ev.slug,
+            ms.length > 1 && topics.length
+              ? topics.map((t) => ({ label: TOPIC_LABELS[t], href: topicPath(t) }))
+              : ms.map((m) => ({ label: m.displayName, href: methodPath(m.slug) })),
+          ];
+        }),
+    ),
+  );
+
   const out: (SiteFeedEntry & { at: Date })[] = [];
   for (const e of events) {
     const data = e.data as SiteEventData;
@@ -321,6 +445,7 @@ async function loadSiteFeed(): Promise<SiteFeedEntry[]> {
             eval: ev.slug,
             subject,
             by,
+            ...(forOf.get(ev.slug)?.length && { for: forOf.get(ev.slug) }),
             text: ev.summary ?? undefined,
             top: evalTop(ev.slug),
           });
@@ -373,6 +498,54 @@ async function loadSiteFeed(): Promise<SiteFeedEntry[]> {
           by: names(m.credits),
           text: m.tagline ?? m.summary,
           variants,
+        });
+        break;
+      }
+      case 'new_method_eval_runs': {
+        if (!ev) break;
+        const places = placesOn.get(ev.slug);
+        const bySubject = new Map<string, FeedPlace[]>();
+        const credits: unknown[] = [];
+        for (const r of runsOf(e)) {
+          const a = credited.find(
+            (x) => x.subject === r.subject && x.variant.slug === r.variant && x.variant.method.slug === r.method,
+          );
+          if (!a) continue;
+          if (Array.isArray(a.credits)) credits.push(...a.credits);
+          const href = variantPath(r.method, r.variant);
+          const place = places?.get(r.subject)?.get(href);
+          bySubject.set(r.subject, [
+            ...(bySubject.get(r.subject) ?? []),
+            { label: a.variant.displayName, href, ...place },
+          ]);
+        }
+        if (!bySubject.size) break;
+        const runs = [...bySubject].map(([subject, list]): FeedRuns => {
+          const model = subjectModel.get(subject);
+          return {
+            label: model?.displayName ?? subject.split('/').pop()!,
+            ...(model && { href: modelPath(model) }),
+            ...(runOn.has(`${ev.slug}|${subject}`) && { runHref: runOn.get(`${ev.slug}|${subject}`) }),
+            // The best first; a baseline after a variant at its place; no place last.
+            places: list.sort(
+              (a, b) =>
+                (a.place ?? Infinity) - (b.place ?? Infinity) ||
+                Number(!!a.baseline) - Number(!!b.baseline) ||
+                a.label.localeCompare(b.label),
+            ),
+          };
+        });
+        const by = names(
+          (credits as { name?: string }[]).filter((c, i, all) => all.findIndex((x) => x.name === c.name) === i),
+        );
+        out.push({
+          ...base,
+          href: evalHref,
+          title: ev.displayName,
+          eval: ev.slug,
+          subject,
+          by,
+          runs,
         });
         break;
       }

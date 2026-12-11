@@ -292,7 +292,12 @@ export async function SampleAttempts({
           {!access.cleared && <EvalAccessGate />}
           <Section title="Attempts" titleClassName="sr-only" className="min-h-0 gap-0 overflow-hidden p-0 sm:p-0">
             {attempts.length ? (
-              <div className="min-h-0 flex-1 overflow-auto lg:overscroll-contain">
+              <div
+                className={cn(
+                  'min-h-0 flex-1 overflow-auto',
+                  mode === 'page' && 'lg:overscroll-contain', // as in SamplesView
+                )}
+              >
                 <SampleAttemptTable rows={rows} score={column} detectors={detectors.length ? detectors : shares} />
               </div>
             ) : (
