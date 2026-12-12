@@ -1,0 +1,65 @@
+{
+  "schema": "openaudit.submission/1",
+  "method": "sparse-autoencoders",
+  "variant": "befond",
+  "displayName": "BeFOND",
+  "summary": "Bernoulli sparse coding without a learned encoder: each code is inferred by natural-gradient flow on a variational free energy, and the decoder and prior are learned with natural-gradient updates.",
+  "authors": [
+    {
+      "name": "David Chanin",
+      "url": "https://scholar.google.com/citations?user=xnGP_IcAAAAJ"
+    },
+    {
+      "name": "Hadi Vafaii",
+      "url": "https://scholar.google.com/citations?user=caQ3wQIAAAAJ"
+    },
+    {
+      "name": "Tejas Rao",
+      "url": "https://scholar.google.com/citations?user=E_90VlEAAAAJ"
+    }
+  ],
+  "contact": "chanindav@gmail.com",
+  "license": "MIT",
+  "links": [
+    {
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2610.07389",
+      "title": "Inference and learning in sparse autoencoders as natural gradient flow (2026)"
+    },
+    {
+      "kind": "repo",
+      "url": "https://github.com/hadivafaii/BeFOND/tree/b9fe13b2ed1e866fbde351a4c3d9a7c93d4aec3f",
+      "title": "BeFOND code"
+    },
+    {
+      "kind": "repo",
+      "url": "https://github.com/chanind/befond-synthsaebench-v2/tree/e472f93ce74cb986b14db8ca49fead2c7ce577b4",
+      "title": "BeFOND on SynthSAEBench v2: training patch, config and run scripts"
+    }
+  ],
+  "artifacts": [
+    {
+      "model": "decoderesearch/synth-sae-bench-16k-v2",
+      "path": "code/befond_synth_sae.py",
+      "sha256": "fd11e76ccd385c4a98dd7df65f7952c7694c5439381805da0540c4d367d01523",
+      "params": {
+        "width": "4096",
+        "trainData": "decoderesearch/synth-sae-bench-16k-v2 at 2300093f8d8b62805a34fb88e8c92a1cae4c9d34, own samples (BeFOND data seed 1 for seed 0)",
+        "trainingSamples": "200M",
+        "batchSize": "1024",
+        "learningRate": "0.001",
+        "seed": "0",
+        "dtype": "float32 (training's natural-gradient matrix products in BF16)",
+        "normalizeActivations": "none"
+      }
+    }
+  ],
+  "recipe": {
+    "summary": "BeFOND trained with the BeFOND paper's width-4,096 SynthSAEBench recipe on samples of the v2 synthetic model as shipped (child features scaled by their parent), with one change chosen on v2: the decoder-norm cap, which bounds each latent's magnitude, is 4.5 instead of the paper's 4 (see selection). There is no encoder to train: codes come from 100 steps of BeFOND's posterior inference, and the SAE file keeps latents with posterior probability above 0.5. Five seeds were trained with the fast BF16-product natural-gradient backend; the SAE file loads seed 0, and BEFOND_SEED picks seeds 1 to 4. An FP32 reference-backend run at cap 4 matched the fast backend (MCC 0.7747 vs 0.7778).",
+    "fitData": "Own samples of decoderesearch/synth-sae-bench-16k-v2 at 2300093f8d8b62805a34fb88e8c92a1cae4c9d34: 194,924 batches of 1,024 (199.6M samples) per seed plus prior-fitting batches from a separate stream. Seed N uses BeFOND data seed N+1 (1 to 5); never the eval's torch seed 0.",
+    "selection": "Settings from the BeFOND paper's width-4,096, d=768 SynthSAEBench run (tab:superposition-baselines): width 4,096, learning rate 0.001 with linear decay, beta 1, decoder norm initialized at 2 and clipped, prior logit -8, inference horizon exp-5.5, 100 inference steps. The paper ran on v1, which has the same true features as v2 and does not scale child features by their parent; here BeFOND was trained on v2. One setting was tuned on v2: the decoder-norm cap, 4.5 instead of the paper's 4. It was chosen by MCC against v2's true features from one-seed runs at caps 3.5, 3.75, 4, 4.25, 4.5 and 5 (MCC 0.724, 0.753, 0.778, 0.787, 0.789, 0.762), plus beta 1.15 at caps 4 and 4.5 (0.779 and 0.779). Five seeds then score 0.785 +/- 0.005 at cap 4.5 and 0.776 +/- 0.003 at cap 4; seed 0 at cap 4.5 is the sweep's run. The scoring used own samples (torch seed 20261210), but MCC reads only the decoder, so the cap was chosen on the eval's own metric. The SAE file's default seed (0) was fixed before seeds 1 to 4 were trained.",
+    "evalItemsUsed": "The true features of decoderesearch/synth-sae-bench-16k-v2, through MCC, to choose one setting: the decoder-norm cap (4.5), from the sweep described in selection. No eval samples were used: training used BeFOND's own sample stream, and scoring used torch seed 20261210. Nothing else was tuned.",
+    "script": "https://github.com/chanind/befond-synthsaebench-v2/tree/e472f93ce74cb986b14db8ca49fead2c7ce577b4: befond-v2.patch on BeFOND b9fe13b2ed1e866fbde351a4c3d9a7c93d4aec3f, then python -m experiments.synthetic.train --config configs/synthetic-v2-w4096-cap4.5.json --set model.seed=N --set data.seed=N+1 (README, Reproduce one seed).",
+    "compute": "One NVIDIA L40S per RunPod pod. One run (194,924 updates) takes about 38 minutes alone or 70 minutes with two runs sharing the GPU. Everything for this submission (the cap-4 seeds and reference check, the cap sweep, the cap-4.5 seeds) took about 16 L40S pod-hours, including setup."
+  }
+}
