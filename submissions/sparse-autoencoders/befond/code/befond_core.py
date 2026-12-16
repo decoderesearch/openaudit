@@ -11,7 +11,11 @@ reconstruction. This is the readout of BeFOND's own evaluator
 port (docs/sae-lens-inference.md), without whitening: SynthSAEBench inputs are
 used raw.
 
-The weights load from a fixed Hugging Face commit with torch.load(weights_only=True).
+This file is the shared code, not an SAE. Each SAE is its own small file next to it
+(befond_cap4_seed0.py and the others): it names its folder in the Hugging Face repo and
+the sha256 of its weights, checks this file's sha256, and calls load(). The weights load
+from a fixed commit with torch.load(weights_only=True), and the settings (beta) from the
+full training config in metadata.json.
 """
 
 from __future__ import annotations
@@ -20,25 +24,13 @@ import contextlib
 import hashlib
 import json
 import math
-import os
 
 import torch
 import torch.nn.functional as F
 from torch import nn
 
 REPO = "chanind/befond-synth-sae-bench-16k-v2"
-REVISION = "08ebddf5232d74ac4450c6d898119aaa9b085803"
-# BEFOND_SEED selects one of the five training seeds (default 0), as SYNTH_SAE does in the
-# harness's example; each seed's weights are pinned by sha256 below.
-SEED = os.environ.get("BEFOND_SEED", "0")
-# sha256 of each seed's model.pt at REVISION.
-SHA256 = {
-    "0": "0cb3cbcfbb5402708084c9d0aaa79323532854451985ab87261f064c8f167a7a",
-    "1": "9ecbe70d16c59109518ba75d32fa7991a173a6246f176fbedc12e1f77772239b",
-    "2": "b632de15f8ac5c93d46ff83d4f87ee86a11a1c788d01cd3b005c4462c67748f1",
-    "3": "d94c42f049f8adbb282b69f72737340bac8f747f1f1f394a73e98e0339e04f38",
-    "4": "63079a7a99a53e15f07e55748b122e322b8629e006e7b4a5afb99d2ecee90386",
-}
+REVISION = "bb379983c4aac30a288da75feda01133f12a5a5f"  # the commit that holds every folder
 
 STEPS = 100  # inference steps at evaluation, as in the paper's width-4,096 evaluation
 BETA = 1.0  # BeFOND's default train.kl_beta, used when the bundle config does not set it
@@ -128,7 +120,7 @@ class BeFONDSAE(nn.Module):
 
 
 def from_bundle(state, config, device="cpu", steps=STEPS):
-    """Build the SAE from a BeFOND bundle: the model.pt state and config.json."""
+    """Build the SAE from a BeFOND bundle: the model.pt state and its training config."""
     model = config.get("model", config)
     integrator = model.get("inference_integrator", "etd1")
     if integrator != "etd1" or model.get("t_inner", 1) != 1 or model.get("inference_prior_mix", "logit") != "logit":
@@ -140,16 +132,17 @@ def from_bundle(state, config, device="cpu", steps=STEPS):
     return sae.to(device).eval()
 
 
-def load_sae(device: str):
+def load(folder, weights_sha256, device="cpu"):
+    """Load the SAE in `folder` of REPO at REVISION, after checking the sha256 of its model.pt."""
     from huggingface_hub import hf_hub_download
 
-    folder = f"w4096/seed-{SEED}"
     weights = hf_hub_download(REPO, f"{folder}/model.pt", revision=REVISION)
     with open(weights, "rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
-    if digest != SHA256.get(SEED):
-        raise ValueError(f"model.pt sha256 {digest} != {SHA256.get(SEED)} (seed {SEED})")
-    with open(hf_hub_download(REPO, f"{folder}/config.json", revision=REVISION)) as f:
-        config = json.load(f)
+    if digest != weights_sha256:
+        raise ValueError(f"{folder}/model.pt sha256 {digest} != {weights_sha256}")
+    # metadata.json has the full training config: the model settings and train.kl_beta.
+    with open(hf_hub_download(REPO, f"{folder}/metadata.json", revision=REVISION)) as f:
+        config = json.load(f)["config"]
     state = torch.load(weights, map_location="cpu", weights_only=True)
     return from_bundle(state, config, device)

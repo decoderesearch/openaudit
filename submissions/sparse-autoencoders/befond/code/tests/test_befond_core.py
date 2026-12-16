@@ -1,4 +1,4 @@
-"""Tests of the BeFOND SAE file for SynthSAEBench. They need no GPU and no download."""
+"""Tests of befond_core.py, the shared code of the BeFOND SAE files. No GPU and no download."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def _load(name, path):
     return module
 
 
-befond = _load("befond_synth_sae", HERE.parent / "befond_synth_sae.py")
+befond = _load("befond_core", HERE.parent / "befond_core.py")
 
 
 def _model(d=12, k=40, seed=0, shared_variance=True):
@@ -116,20 +116,34 @@ def test_from_bundle_reads_settings_and_rejects_other_integrators():
         befond.from_bundle(state, {"model": {**config["model"], "inference_integrator": "euler"}})
 
 
-def test_load_sae_checks_the_weights_hash(tmp_path, monkeypatch):
+def _fake_hub(tmp_path, monkeypatch, folder, kl_beta=None):
+    """A Hugging Face folder in tmp_path, served by a fake hf_hub_download. Returns the sha256."""
     decoder, prior, log_variance, bias = _model()
-    folder = tmp_path / "w4096" / "seed-0"
-    folder.mkdir(parents=True)
+    (tmp_path / folder).mkdir(parents=True)
     torch.save({"decoder": decoder, "prior_logits": prior, "log_variance": log_variance, "bias": bias},
-               folder / "model.pt")
-    (folder / "config.json").write_text(json.dumps({"model": {"inference_integrator": "etd1"}}))
+               tmp_path / folder / "model.pt")
+    train = {} if kl_beta is None else {"kl_beta": kl_beta}
+    (tmp_path / folder / "metadata.json").write_text(json.dumps(
+        {"config": {"model": {"inference_integrator": "etd1"}, "train": train}}))
     import huggingface_hub
 
-    monkeypatch.setattr(huggingface_hub, "hf_hub_download",
-                        lambda repo, name, revision=None: str(tmp_path / name))
-    digest = hashlib.sha256((folder / "model.pt").read_bytes()).hexdigest()
-    monkeypatch.setattr(befond, "SHA256", {"0": digest})
-    assert befond.load_sae("cpu").W_dec.shape == (decoder.shape[1], decoder.shape[0])
-    monkeypatch.setattr(befond, "SHA256", {"0": "0" * 64})
-    with pytest.raises(ValueError, match="sha256"):
-        befond.load_sae("cpu")
+    def download(repo, name, revision=None):
+        assert repo == befond.REPO and revision == befond.REVISION
+        return str(tmp_path / name)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    return hashlib.sha256((tmp_path / folder / "model.pt").read_bytes()).hexdigest()
+
+
+def test_load_checks_the_weights_hash(tmp_path, monkeypatch):
+    digest = _fake_hub(tmp_path, monkeypatch, "cap-4/seed-0")
+    sae = befond.load("cap-4/seed-0", digest, "cpu")
+    assert sae.W_dec.shape == (40, 12) and sae.beta == befond.BETA
+    with pytest.raises(ValueError, match="cap-4/seed-0/model.pt sha256"):
+        befond.load("cap-4/seed-0", "0" * 64, "cpu")
+
+
+def test_load_takes_beta_from_the_training_config(tmp_path, monkeypatch):
+    digest = _fake_hub(tmp_path, monkeypatch, "sweep/cap-4-beta-1.15", kl_beta=1.15)
+    sae = befond.load("sweep/cap-4-beta-1.15", digest, "cpu")
+    assert sae.beta == 1.15 and math.isclose(sae.gain, 1 / 1.15)
