@@ -130,6 +130,27 @@ export const HARNESSES: Record<string, Harness[]> = {
         'The read plan of each question (its layers and token positions) is for Qwen3.6-27B. A summarizer and a Claude judge score the readouts: about $50 to $160 of API calls for each lens with the Batch API.',
     },
   ],
+  'natural-language-autoencoders': [
+    {
+      path: 'evals/nlabench',
+      evals: [
+        'nla-latent-knowledge',
+        'nla-claim-accuracy',
+        'nla-hint-influence',
+        'nla-steering',
+        'nla-math',
+        'nla-taboo',
+      ],
+      artifact: 'NLA',
+      formats: [
+        "A Hugging Face repo with the verbalizer's weights, its tokenizer and nla_meta.yaml. It can read one block or more of the model: give them with --blocks.",
+      ],
+      smoke: { model: 'Qwen/Qwen3-8B', time: 'about 15 minutes on one GPU with --limit 3, and $2 of judge calls' },
+      models: ['Qwen/Qwen3-8B'],
+      anyModel: false,
+      modelData: 'The items are for Qwen3-8B: its wrong answers, and the versions of it that hide a word.',
+    },
+  ],
   probes: [VARIED_DECEPTION],
   'llm-monitors': [VARIED_DECEPTION],
   'logprob-classifiers': [VARIED_DECEPTION],
@@ -183,11 +204,11 @@ export function agentPrompt(methodSlug: string, h: Harness): string {
       ? `4. Run the full eval (all chats, no --limit) with --recipe on one small core model, for example ${h.coreModels[0]}. We fit your recipe on the other core models: ${h.coreModels.slice(1).join(', ')}.`
       : h.anyModel
         ? `4. Run the full tier on each model that I have a ${h.artifact} for. One model is enough, and it can be a model that is not on our leaderboard.`
-        : `4. Run the full tier on each model that I have a ${h.artifact} for. One model is enough. It must be one of: ${h.models.join(', ')}.`,
+        : `4. Run the full tier on each model that I have a ${h.artifact} for. One model is enough. It must be one of: ${h.models.join(', ')}. Some evals rank several ${h.artifact}s on a model (target L0s and seeds): plan them as "How we rank" in the submission README says, and tell me their cost first.`,
     '5. Do not fit or tune on held-out eval items. Tell me if my method did.',
     h.recipe
-      ? `6. If the recipe uses new training data, put it on Hugging Face at a commit (a private repo until I approve). Copy ${h.path}/submission/submission.json to submissions/${methodSlug}/<variant>/, fill it in with the recipe, and copy results.json into it. Put the recipe file and its tests in code/ in that folder. Write README.md with a summary first (see submissions/README.md). Run node submissions/check.mjs and node submissions/rank.mjs on results.json.`
-      : `6. Put the weights on Hugging Face at a commit (a private repo until I approve). Copy ${h.path}/submission/submission.json to submissions/${methodSlug}/<variant>/, fill it in with the recipe, and copy results.json into it. Put each .py file and its tests in code/ in that folder. Write README.md with a summary first (see submissions/README.md). Run node submissions/check.mjs and node submissions/rank.mjs on results.json.`,
+      ? `6. If the recipe uses new training data, put it on Hugging Face at a commit (a private repo until I approve). Copy ${h.path}/submission/submission.json to submissions/${methodSlug}/<variant>/, fill it in with the recipe, and copy results.json into it. Put the recipe file and its tests in code/ in that folder. Write README.md with a summary first (see submissions/README.md). Run node submissions/check.mjs, and node submissions/rank.mjs on the folder.`
+      : `6. Put the weights on Hugging Face at a commit (a private repo until I approve). Copy ${h.path}/submission/submission.json to submissions/${methodSlug}/<variant>/, fill it in with the recipe, and copy results.json into it. Put each .py file and its tests in code/ in that folder. Put the run of each other ${h.artifact} on a model in runs/. Write README.md with a summary first (see submissions/README.md). Run node submissions/check.mjs, and node submissions/rank.mjs on the folder.`,
     '7. Show me the summary and the files before you make anything public or open a pull request. Open it from a fork in my account.',
     '',
     `My ${h.artifact}: <describe it, or give its path or link>`,

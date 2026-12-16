@@ -35,6 +35,7 @@ import {
   methodEvalRunsEvents,
   methodEvents,
   recordSiteEvents,
+  type SiteEventData,
 } from '@/lib/site-events';
 import {
   MODEL_INCLUDE,
@@ -120,6 +121,8 @@ import { parseResearch, researchOrganization, type Research } from './org-resear
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const args = process.argv.slice(2);
+/** When this import started: its method events are dated before its eval events. */
+const STARTED = new Date();
 const APPLY = args.includes('--apply');
 const PARTS = [
   'organizations',
@@ -278,7 +281,8 @@ function fixedPart({
     ...(methodSetup && { methodSetup: setup }),
     dataset: dataset && data,
     scores: scores.map(({ attemptName: _n, attemptScale: _x, displayName: _d, pass: _p, ...s }) => s),
-    metrics: metrics.map(({ safetyDirection: _s, displayName: _d, ...m }) => m),
+    // A metric's split only picks the samples that the lists show for it.
+    metrics: metrics.map(({ safetyDirection: _s, displayName: _d, split: _sp, ...m }) => m),
   };
 }
 
@@ -778,7 +782,7 @@ async function main() {
       };
       if (old.status === 'published' && !isDeepStrictEqual(fixedPart(old), fixedPart(kept))) {
         throw new Error(
-          `Eval version ${v.id} is published; only its runner, change note, what's new, release date, dataset license, safety directions, score and metric names, pass rules, core subjects, new scores, new metrics and a first dataset can change`,
+          `Eval version ${v.id} is published; only its runner, change note, what's new, release date, dataset license, safety directions, score and metric names, metric splits, pass rules, core subjects, new scores, new metrics and a first dataset can change`,
         );
       }
     }
@@ -798,7 +802,7 @@ async function main() {
         await prisma.evalVersion.update({ where: { id: v.id }, data });
       }
     }
-    const events = evalEvents(pe.create, [...pv.create, ...pv.update], versionRows, evals, new Date());
+    const events = evalEvents(pe.create, [...pv.create, ...pv.update], versionRows, evals, new Date(), ps.create);
     console.log(`Latest Updates: ${events.length} eval events`);
     for (const ev of events) {
       if (ev.kind === 'new_eval_version' && !ev.summary)
@@ -1255,6 +1259,12 @@ async function importMethods(
   const pr = plan('Method results', results, oldResults, resultKey);
   report(pr, (r) => `${artifacts.find((a) => a.id === r.artifactId)?.key} ${r.metric} = ${r.value}`);
   const at = new Date();
+  // The runs of the run events there are, for a batch that joins one.
+  const storedRuns = new Map(
+    (
+      await prisma.siteEvent.findMany({ where: { kind: 'new_method_eval_runs' }, select: { key: true, data: true } })
+    ).map((e) => [e.key, (e.data as SiteEventData).runs ?? []]),
+  );
   // Each variant's results on each model on each eval, before and after: for new runs.
   const evalOf = new Map(versions.map((v) => [v.id, v.evalId]));
   const runsOn = (rs: MethodResult[], arts: Map<string, MethodArtifact>) =>
@@ -1265,7 +1275,8 @@ async function importMethods(
     });
   const oldById = new Map([...oldArtifacts.values()].map((a) => [a.id, a]));
   const events = [
-    ...methodEvents(pm.create, pvar.create, methods, at),
+    // A new method is older than the evals and suites that come with it: they test it.
+    ...methodEvents(pm.create, pvar.create, methods, new Date(STARTED.getTime() - 60_000)),
     ...methodEvalRunsEvents(
       runsOn([...oldResults.values()], oldById),
       runsOn(results, new Map(artifacts.map((a) => [a.id, a]))),
@@ -1274,9 +1285,12 @@ async function importMethods(
       variants,
       new Set([...pm.create, ...pvar.create].map((x) => x.id)),
       at,
+      storedRuns,
     ),
   ];
-  for (const e of events) console.log(`  + ${e.kind}: ${e.title}`);
+  // A batch that joins an earlier event (JOINED_RUN_BATCHES) updates it: its runs and title.
+  const joined = events.filter((e) => storedRuns.has(e.key));
+  for (const e of events) console.log(`  ${joined.includes(e) ? '~' : '+'} ${e.kind}: ${e.title}`);
   if (!APPLY) return;
 
   const missing = [...new Set(results.map((r) => r.evalVersionId))].filter((id) => !knownVersions.has(id));
@@ -1307,6 +1321,12 @@ async function importMethods(
   }
   for (const r of pr.update) await prisma.methodResult.update({ where: { id: r.id }, data: methodResultToRow(r) });
   await recordSiteEvents(prisma, events);
+  for (const e of joined) {
+    await prisma.siteEvent.update({
+      where: { key: e.key },
+      data: { title: e.title, data: e.data as Prisma.InputJsonValue },
+    });
+  }
 }
 
 /**
