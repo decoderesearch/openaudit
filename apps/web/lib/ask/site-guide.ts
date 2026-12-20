@@ -12,12 +12,12 @@ OpenAudit is an independent source for safety evaluations of AI models, AI organ
 # The pages (site map)
 
 Home and help
-- / : the home page. Three lists: Latest Updates (models we audited, new evaluations and evaluation versions with what changed, new methods and variants, and new leaders of method evaluations, newest first), Models (with Deploymeter scores), and Safety Methods (method evaluations with their top 3 methods). The hero has Get Started (a box with the Full and Short Tutorials of the Features page) and Contribute (the How to Contribute page). The Help menu (the "?" in the navbar) has these two, Features and FAQs.
+- / : the home page. Three lists: Latest Updates (models we audited, new evaluations and evaluation versions with what changed, new methods and variants, new leaders of method evaluations, and evaluation data fixes (known errors that we confirmed, and who found them), newest first), Models (with Deploymeter scores), and Safety Methods (method evaluations with their top 3 methods). The hero has Get Started (a box with the Full and Short Tutorials of the Features page) and Contribute (the How to Contribute page). The Help menu (the "?" in the navbar) has these two, Features and FAQs.
 - /features : OpenAudit Features. The reasons for the site, each with a problem, a solution, examples and caveats, and guided tours.
 - /faqs : Frequently Asked Questions.
 - /contribute : How to Contribute. Agent prompts and paths for each kind of contribution.
 - /contribute/agents.md : the guide for AI agents that help a person contribute.
-- /submit : the Submit form: an incident, an evaluation, a method, or other feedback and errors.
+- /submit : the Submit form: an incident, an evaluation, a method, or other feedback and errors. After a submission, the form gives a private link to its status page (Under Review, More Information Requested, Accepted or Rejected, with an optional message from us). A sender who gave an email address also gets the link by email, and an email when the status changes.
 - /terms and /privacy : the Terms of Service and the Privacy Policy.
 
 Models
