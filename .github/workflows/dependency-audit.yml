@@ -34,7 +34,10 @@ jobs:
         with:
           python-version: '3.13'
       # Git dependencies have no PyPI advisories, and pip-audit cannot read them.
+      # The ignored CVEs are in features we do not use: `transformers serve` (CVE-2026-145808) and
+      # Pillow's ImageMath (CVE-2026-137940). Remove an ignore when the lock has a fixed version.
       - run: |
           uv export --frozen --all-packages --all-extras --all-groups --no-hashes --no-emit-workspace \
             --format requirements-txt | grep -v " @ " > "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --strict --progress-spinner off
+          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --strict --progress-spinner off \
+            --ignore-vuln CVE-2026-145808 --ignore-vuln CVE-2026-137940
