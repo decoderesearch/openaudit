@@ -298,7 +298,9 @@ class TransformerLensLanguageModel(HookedTransformer, LanguageModel):
         )
         state_dict = loading.get_pretrained_state_dict(cfg.model_name, tl_cfg, hf_model, dtype=cfg.dtype)
         HookedTransformer.__init__(self, tl_cfg, hf_tokenizer, move_to_device=False)
-        self.load_and_process_state_dict(state_dict)
+        # As TransformerLens's from_pretrained does: with a softcap on the output logits (Gemma 2), centering
+        # the unembedding changes the probabilities, because tanh is not invariant to a constant shift.
+        self.load_and_process_state_dict(state_dict, center_unembed=tl_cfg.output_logits_soft_cap <= 0)
         self.move_model_modules_to_device()
 
         self.tokenizer = set_tokens(hf_tokenizer, cfg.bos_token_id, cfg.eos_token_id, cfg.pad_token_id)

@@ -27,6 +27,9 @@ with it, and build attribution graphs with `llamascopium.circuits`.
   the ranking runs every `update_interval` batches (default 4, as circuit-tracer does; 1 ranks like
   upstream), and not at all when every active feature is collected. `attribute()` and
   `LanguageModel.attribute()` take `update_interval`. Tensor parallelism is not supported there.
+- `backend/language_model.py`: the TransformerLens loader does not center the unembedding of models
+  with a softcap on their output logits (Gemma 2), as in TransformerLens's own `from_pretrained`.
+  Centering is not neutral there: it changes the probabilities.
 
 Nothing else is changed. `database.py` (pymongo) and the `wandb` imports stay because the trainer and
 runners import them at module level; `../train.py` uses neither MongoDB nor wandb.
