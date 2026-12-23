@@ -35,119 +35,33 @@ function summary(rel) {
 
 const r3 = (x) => (x == null || Number.isNaN(x) ? undefined : Math.round(x * 1000) / 1000);
 
-// Run dirs of each variant. Neuron variants use the fixed-scale fits (neuron-fits-k64-fixed).
-const KL = {
-  plt: {
-    pile: 'kl-eb/pile/plt',
-  },
-  'skip-plt': {
-    pile: 'kl-eb/pile/skiptc',
-  },
-  clt: {
-    // Float32 decoders, as the graphs use (eval/clt_llamascopium.py). The earlier dense bfloat16
-    // run, kl-eb/pile/clt, gave 3.124.
-    pile: 'kl-a100/pile/clt',
-  },
-  neurons: {
-    pile: 'kl-fixed/neurons',
-  },
-  'neurons-recon': {
-    pile: 'kl-fixed/neurons-recon',
-  },
-  'neurons-skip': {
-    pile: 'kl-fixed/neurons-skip',
-  },
-  'neurons-recon-skip': {
-    pile: 'kl-fixed/neurons-recon-skip',
-  },
-  'linear-map': {
-    pile: 'kl-eb/pile/linear',
-  },
-};
+// Substitution KL: kl-softcap/<variant>. Neuron variants use the fixed-scale fits
+// (neuron-fits-k64-fixed), the CLT float32 decoders, as the graphs do.
+const klDir = (variant) => `kl-softcap/${variant}`;
 
-// Graph scores of the full graph, BOS kept constant (the *_bos_zeroed means), over 315 prompts. A run
-// dir has one summary.json, or shards s0..sN/summary.json that are merged here, weighted by their
-// prompt counts. A run with fewer than all prompts is skipped.
+// Graph scores of the full graph, BOS kept constant (the *_bos_zeroed scores), over 315 prompts, with
+// MLP errors only. The Lorsa and attention-as-error runs (run_variant.py --setting lorsa, attnerr) are
+// experimental and not part of the eval. Each variant ran in shards, graphs-softcap/<variant>/s0..s5.
+// The means are over their per-prompt rows. The linear map has no graphs.
 const N_PROMPTS = 315;
-function graph(rel) {
+function graphMetrics(variant) {
+  const rel = `graphs-softcap/${variant}`;
   const dir = join(RUNS, rel);
-  const files = existsSync(join(dir, 'summary.json'))
-    ? [join(dir, 'summary.json')]
-    : existsSync(join(dir, 's0'))
-      ? readdirSync(dir)
-          .filter((d) => /^s\d+$/.test(d))
-          .map((d) => join(dir, d, 'summary.json'))
-      : [];
-  if (!files.length || !files.every((f) => existsSync(f))) return null;
-  let n = 0;
-  let rep = 0;
-  let comp = 0;
-  for (const f of files) {
-    const buf = readFileSync(f);
-    inputs[relative(RUNS, f)] = createHash('sha256').update(buf).digest('hex');
-    const s = JSON.parse(buf.toString().replace(/\bNaN\b/g, 'null'));
-    n += s.n_prompts;
-    rep += s.replacement_score_bos_zeroed_mean * s.n_prompts;
-    comp += s.completeness_score_bos_zeroed_mean * s.n_prompts;
-  }
-  if (n !== N_PROMPTS) return null;
-  return { replacement: rep / n, completeness: comp / n };
-}
-
-// The CLT's MLP-only scores ran in two parts: the first 120 prompts on the CLT pod (pod2), the
-// rest in three shards (fix). Merge their per-prompt rows, first by prompt id.
-function graphRows(rels) {
+  if (!existsSync(dir)) return {};
   const rows = new Map();
-  for (const rel of rels) {
-    const path = join(RUNS, rel, 'scores.jsonl');
-    const buf = readFileSync(path);
-    inputs[relative(RUNS, path)] = createHash('sha256').update(buf).digest('hex');
+  for (const shard of readdirSync(dir).filter((d) => /^s\d+$/.test(d))) {
+    const buf = readRun(join(dir, shard, 'scores.jsonl'));
+    if (!buf) throw new Error(`${rel}/${shard}: no scores.jsonl`);
     for (const line of buf.toString().split('\n').filter(Boolean)) {
       const r = JSON.parse(line.replace(/\bNaN\b/g, 'null'));
-      if (!rows.has(r.id)) rows.set(r.id, r);
+      rows.set(r.id, r);
     }
   }
-  if (rows.size !== N_PROMPTS) return null;
+  if (rows.size !== N_PROMPTS) throw new Error(`${rel}: ${rows.size} of ${N_PROMPTS} prompts`);
   const mean = (k) => [...rows.values()].reduce((a, r) => a + r[k], 0) / rows.size;
   return {
-    replacement: mean('replacement_score_bos_zeroed'),
-    completeness: mean('completeness_score_bos_zeroed'),
-  };
-}
-
-// Run dirs: MLP errors only. The Lorsa and attention-as-error runs (run_variant.py --setting lorsa,
-// attnerr) are experimental and not part of the eval.
-// Neuron variants: runs/fixed (fixed-scale fits, neuron-fits-k64-fixed).
-const GRAPH_RUNS = {
-  plt: {
-    mlp: 'bos/plt',
-  },
-  'skip-plt': {
-    mlp: 'bos/skip',
-  },
-  clt: {
-    mlp: ['pod2/clt-score', 'fix/clt-score-0', 'fix/clt-score-1', 'fix/clt-score-2'],
-  },
-  neurons: {
-    mlp: 'fixed/s/neurons',
-  },
-  'neurons-recon': {
-    mlp: 'fixed/s/neurons-recon',
-  },
-  'neurons-skip': {
-    mlp: 'fixed/s/neurons-skip',
-  },
-  'neurons-recon-skip': {
-    mlp: 'fixed/s/neurons-recon-skip',
-  },
-};
-
-function graphMetrics(variant) {
-  const g = GRAPH_RUNS[variant] ?? {};
-  const mlp = Array.isArray(g.mlp) ? graphRows(g.mlp) : g.mlp && graph(g.mlp);
-  return {
-    replacement_mlp: r3(mlp?.replacement),
-    completeness_mlp: r3(mlp?.completeness),
+    replacement_mlp: r3(mean('replacement_score_bos_zeroed')),
+    completeness_mlp: r3(mean('completeness_score_bos_zeroed')),
   };
 }
 
@@ -197,8 +111,7 @@ const VARIANTS = {
 };
 
 const artifacts = Object.entries(VARIANTS).map(([variant, v]) => {
-  const k = KL[variant];
-  const pile = k.pile && summary(k.pile);
+  const pile = summary(klDir(variant));
   const metrics = {
     kl_mlp: r3(pile?.kl),
     top1_mlp: r3(pile?.top1),

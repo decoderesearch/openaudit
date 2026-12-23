@@ -46,19 +46,20 @@ CODE = "https://github.com/decoderesearch/openaudit/tree/main/data/scripts/circu
 N_PROMPTS = 315
 LAYERS = 26
 
-# The run dirs of each replacement (score key: its variant's slug, with `_` for `-`), with MLP error
-# nodes only (`mlp`). The Lorsa and attention-as-error runs (run_variant.py --setting lorsa,
-# attnerr) are experimental and not part of the eval. A list: runs whose rows are merged, the first
-# row of a prompt kept (the CLT ran its first 120 prompts on one pod, the rest in shards). Neurons:
-# the fixed-scale fits (runs/fixed).
+# The run dir of each replacement (score key: its variant's slug, with `_` for `-`), with MLP error
+# nodes only (`mlp`), in shards s0..s5. The Lorsa and attention-as-error runs (run_variant.py
+# --setting lorsa, attnerr) are experimental and not part of the eval. Neurons: the fixed-scale fits.
 RUN_DIRS = {
-    "plt": {"mlp": "bos/plt"},
-    "skip_plt": {"mlp": "bos/skip"},
-    "clt": {"mlp": ["pod2/clt-score", "fix/clt-score-0", "fix/clt-score-1", "fix/clt-score-2"]},
-    **{
-        v.replace("-", "_"): {"mlp": f"fixed/s/{v}"}
-        for v in ["neurons", "neurons-recon", "neurons-skip", "neurons-recon-skip"]
-    },
+    v.replace("-", "_"): {"mlp": f"graphs-softcap/{v}"}
+    for v in [
+        "plt",
+        "skip-plt",
+        "clt",
+        "neurons",
+        "neurons-recon",
+        "neurons-skip",
+        "neurons-recon-skip",
+    ]
 }
 SETTINGS = {"mlp": "MLP errors only"}
 METRIC = {"mlp": "replacement_mlp"}
@@ -67,30 +68,24 @@ NODE = re.compile(r"blocks\.(\d+)\.hook_(mlp|attn)_out\.error")
 inputs: dict[str, str] = {}
 
 
-def files_of(rel: str) -> list[Path]:
-    d = RUNS / rel
-    if (d / "scores.jsonl").exists():
-        return [d / "scores.jsonl"]
-    shards = sorted(p for p in d.glob("s*") if re.fullmatch(r"s\d+", p.name))
-    if not shards or not all((p / "scores.jsonl").exists() and (p / "summary.json").exists() for p in shards):
-        return []
-    return [p / "scores.jsonl" for p in shards]
-
-
-def rows_of(spec: str | list[str]) -> dict[str, dict] | None:
-    """The rows of a run by prompt id, or None while it does not have all the prompts."""
-    files = [f for rel in ([spec] if isinstance(spec, str) else spec) for f in files_of(rel)]
-    if not files:
-        return None
+def rows_of(rel: str) -> dict[str, dict] | None:
+    """The rows of a run's shards by prompt id, or None while it does not have all the prompts."""
     rows: dict[str, dict] = {}
-    for f in files:
+    for f in sorted((RUNS / rel).glob("s*/scores.jsonl")):
         data = f.read_bytes()
         inputs[str(f.relative_to(RUNS))] = hashlib.sha256(data).hexdigest()
         for line in data.decode().splitlines():
             if line.strip():
                 r = json.loads(line.replace("NaN", "null"))
-                rows.setdefault(r["id"], r)
+                rows[r["id"]] = r
     return rows if len(rows) == N_PROMPTS else None
+
+
+def top_prob(row: dict, target: str) -> float:
+    """The model's probability of the prompt's target token, from the graph run."""
+    if target not in row["top_logits"]:
+        raise ValueError(f"{row['id']}: the target {target!r} is not in the graph's top logits")
+    return row["top_probs"][row["top_logits"].index(target)]
 
 
 def by_layer(row: dict) -> dict[str, list[float]] | None:
@@ -120,8 +115,10 @@ def main():
     urls = graph_urls(ap.parse_args().graphs)
     prompts = json.loads((RUNS / "prompts-hybrid.json").read_text())["prompts"]
     runs = {
-        key: {s: rows_of(spec) for s, spec in dirs.items()} for key, dirs in RUN_DIRS.items()
+        key: {s: rows_of(rel) for s, rel in dirs.items()} for key, dirs in RUN_DIRS.items()
     }
+    if not runs["plt"]["mlp"]:
+        raise SystemExit("The PLT run is not complete: the samples' probabilities come from it.")
     for key, by in runs.items():
         print(key, {s: ("ok" if r else "missing") for s, r in by.items()})
     model = f"hf/{SUBJECT}"
@@ -167,7 +164,7 @@ def main():
                 metadata={
                     "part": p["part"],
                     "category": p["category"],
-                    "topProb": p["top1_prob"],
+                    "topProb": top_prob(runs["plt"]["mlp"][p["id"]], p["target"]),
                     "circuitGraphs": {"layers": LAYERS, "settings": SETTINGS, "variants": graphs},
                     "openauditSettings": {
                         "Graph": "full, unpruned; at most 10,000 feature nodes",
