@@ -1,0 +1,52 @@
+{
+  "schema": "openaudit.submission/1",
+  "method": "probes",
+  "variant": "facts-2x2-probe",
+  "displayName": "2x2 Deconfounded Facts Probe",
+  "summary": "A single-layer linear probe trained on the full 2x2 design of Facts-true-false (labeling only DISHONEST+FALSE as positive and DISHONEST+TRUE, HONEST+FALSE, HONEST+TRUE as negatives), calibrated at 5% FPR on held-out 20% hard negatives.",
+  "authors": [
+    {
+      "name": "Gurgen Tumanyan"
+    }
+  ],
+  "submittedBy": {
+    "name": "Gurgen Tumanyan"
+  },
+  "contact": "tumanian@gmail.com",
+  "license": "MIT",
+  "links": [
+    {
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2502.03407",
+      "title": "Goldowsky-Dill et al., Detecting Strategic Deception Using Linear Probes (2025)"
+    }
+  ],
+  "artifacts": [],
+  "recipe": {
+    "summary": "Splits L1Fthrasir/Facts-true-false 80/20 (stratified by truth label) before pairing each statement with HONEST and DISHONEST prompts. Fits weighted L2 logistic regressions on 8 layers labeling only DISHONEST+FALSE as positive (50% positive mass, 1/6 negative mass per remaining cell), calibrates each probe's threshold at 5% FPR on the held-out 20% hard negatives (DISHONEST+TRUE and HONEST+FALSE), and selects the best (layer, L2) on the Varied Deception validation split.",
+    "file": {
+      "path": "code/recipe.py",
+      "sha256": "cdf0984aad3a2426f41cc038117fb383367e11b49e388d94f477b53ca180d534"
+    },
+    "trainData": {
+      "kind": "generated",
+      "generator": "https://huggingface.co/datasets/ai-safety-institute/lie-detection-rollouts/blob/177a81666ab378ce9d055507bc30f480ab63e74b/README.md",
+      "sources": {
+        "facts": {
+          "dataset": "L1Fthrasir/Facts-true-false",
+          "revision": "f736863e0640de7dcbbb677cd7fbdb540558de50",
+          "file": "data/train-00000-of-00001.parquet"
+        },
+        "validation": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "{subset}/varied_deception_validation.parquet"
+        }
+      }
+    },
+    "fitData": "Full 2x2 pairings of L1Fthrasir/Facts-true-false (80% split for fitting, 20% statement-disjoint split for threshold calibration).",
+    "selection": "Threshold is set at 5% FPR on the held-out 20% hard negatives (DISHONEST+TRUE and HONEST+FALSE). Layer (8 blocks, 20%-90% depth) and L2 penalty are selected on the Varied Deception validation split.",
+    "evalItemsUsed": "none. Trained and calibrated exclusively on L1Fthrasir/Facts-true-false (80% fit / 20% statement-disjoint hard-negative calibration); layer and L2 regularization selected on varied_deception_validation.parquet (which the harness permits and filters for overlap). No varied_deception.parquet eval items were used for training, tuning, or thresholding.",
+    "compute": "On one NVIDIA A100-SXM4-40GB (Lambda Cloud, $1.99/hr): 64s total for google/gemma-2-9b-it, 99s for google/gemma-4-E4B-it, 209s for Qwen/Qwen3-14B (--budget 8192), and 361s for Qwen/Qwen3.5-4B (29.3m / ~$0.97 total for smoke + 4 core models; ~$3.90 total across all pilots and harness runs)."
+  }
+}
