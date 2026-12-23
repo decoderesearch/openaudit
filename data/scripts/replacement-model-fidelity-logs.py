@@ -59,6 +59,8 @@ RUN_DIRS = {
         v.replace("-", "_"): {"mlp": f"fixed/s/{v}"}
         for v in ["neurons", "neurons-recon", "neurons-skip", "neurons-recon-skip"]
     },
+    # Corrections trained with the KL term (eval/train_neuron_correction.py).
+    **{f"{v.replace('-', '_')}_kl": {"mlp": f"kltrained/s/{v}"} for v in ["neurons-recon", "neurons-recon-skip"]},
 }
 SETTINGS = {"mlp": "MLP errors only"}
 METRIC = {"mlp": "replacement_mlp"}
