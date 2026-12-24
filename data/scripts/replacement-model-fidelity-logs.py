@@ -10,7 +10,10 @@ replacement score with MLP error nodes only, and `<variant>/replacement_mlp` (th
 (`circuitGraphs`) has each replacement's scores, the share of the graph's input that each layer's
 error nodes carry, and the link to its pruned graph on Neuronpedia (`graphUrl`), for each graph in
 the manifest that `--graphs` names (a JSON line per graph: variant, prompt_id, graph_url).
-A run that is not in yet (all its shards) is left out. Uses the runner's Inspect version:
+It also has each replacement's substitution KL and top-1 agreement on that prompt, with every MLP
+replaced (eval/kl_prompts.py): at the target token (`klTarget`, `top1Target`) and the mean over all
+positions after BOS (`klMean`, `top1Mean`). The run notes give their means over the prompts, with
+95% bootstrap intervals. A run that is not in yet (all its shards) is left out. Uses the runner's Inspect version:
   cd apps/runner && uv run python ../../data/scripts/replacement-model-fidelity-logs.py \
       [--graphs <manifest>]
 Then import the log:
@@ -20,6 +23,7 @@ Then import the log:
 import argparse
 import hashlib
 import json
+import random
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -61,6 +65,27 @@ RUN_DIRS = {
         "neurons-recon-skip",
     ]
 }
+# The per-prompt KL of each replacement (eval/kl_prompts.py, float32 replacement, with the corrected
+# Gemma output probabilities): a JSON file, or a run dir whose shards have kl_prompts.json
+# (run_variant.py). The linear map has no graphs: only the run notes give its means.
+KL_RUNS = {
+    "plt": "kl-prompts-softcap/plt.json",
+    "skip_plt": "kl-prompts-softcap/skip-plt.json",
+    "clt": "kl-prompts-softcap/clt.json",
+    **{v.replace("-", "_"): f"kl-prompts-softcap/{v}.json" for v in ["neurons", "neurons-recon", "neurons-skip",
+                                                                     "neurons-recon-skip"]},
+    "linear_map": "kl-prompts-softcap/linear.json",
+}
+NAMES = {
+    "neurons_recon_skip": "Neurons + Recon + Skip",
+    "neurons_skip": "Neurons + Skip",
+    "skip_plt": "Skip PLT",
+    "clt": "Cross-Layer Transcoder",
+    "plt": "Per-Layer Transcoder",
+    "neurons_recon": "Neurons + Recon",
+    "neurons": "Sparsified Neurons",
+    "linear_map": "Linear Map (floor)",
+}
 SETTINGS = {"mlp": "MLP errors only"}
 METRIC = {"mlp": "replacement_mlp"}
 NODE = re.compile(r"blocks\.(\d+)\.hook_(mlp|attn)_out\.error")
@@ -86,6 +111,58 @@ def top_prob(row: dict, target: str) -> float:
     if target not in row["top_logits"]:
         raise ValueError(f"{row['id']}: the target {target!r} is not in the graph's top logits")
     return row["top_probs"][row["top_logits"].index(target)]
+
+
+def kl_rows_of(rel: str) -> dict[str, dict] | None:
+    """The per-prompt KL rows of a replacement by prompt id, or None while it does not have all the
+    prompts."""
+    d = RUNS / rel
+    if d.suffix == ".json":
+        files = [d] if d.exists() else []
+    elif (d / "kl_prompts.json").exists():
+        files = [d / "kl_prompts.json"]
+    else:
+        shards = sorted(p for p in d.glob("s*") if re.fullmatch(r"s\d+", p.name))
+        files = [p / "kl_prompts.json" for p in shards]
+        if not files or not all(f.exists() for f in files):
+            return None
+    if not files:
+        return None
+    rows: dict[str, dict] = {}
+    for f in files:
+        data = f.read_bytes()
+        inputs[str(f.relative_to(RUNS))] = hashlib.sha256(data).hexdigest()
+        for r in json.loads(data)["rows"]:
+            rows.setdefault(r["id"], r)
+    return rows if len(rows) == N_PROMPTS else None
+
+
+def mean_ci(xs: list[float], draws: list[list[int]]) -> tuple[float, float, float]:
+    """The mean, and its 95% bootstrap interval over the prompts (the same draws for every
+    replacement)."""
+    means = sorted(sum(xs[i] for i in d) / len(d) for d in draws)
+    return sum(xs) / len(xs), means[int(0.025 * len(means))], means[int(0.975 * len(means)) - 1]
+
+
+def kl_note(kl: dict[str, dict[str, dict]], ids: list[str]) -> str:
+    """The run notes' summary of the prompt KL, lowest at the target token first."""
+    rng = random.Random(0)
+    draws = [[rng.randrange(len(ids)) for _ in ids] for _ in range(2000)]
+    rows = []
+    for key, by_id in kl.items():
+        t = mean_ci([by_id[i]["kl_final"] for i in ids], draws)
+        a = mean_ci([by_id[i]["kl_mean"] for i in ids], draws)
+        top = sum(by_id[i]["top1_final"] for i in ids) / len(ids)
+        line = (
+            f"{NAMES.get(key, key)}: {t[0]:.3f} [{t[1]:.3f}, {t[2]:.3f}] at the target token, "
+            f"{a[0]:.3f} [{a[1]:.3f}, {a[2]:.3f}] over all positions; top-1 at the target {top:.3f}"
+        )
+        rows.append((t[0], line))
+    return (
+        f"Substitution KL on these {len(ids)} prompts, with every MLP replaced (mean, 95% bootstrap interval "
+        "over the prompts). The leaderboard's KL is on 32 held-out Pile windows of 1,024 tokens.\n"
+        + "\n".join(line for _, line in sorted(rows))
+    )
 
 
 def by_layer(row: dict) -> dict[str, list[float]] | None:
@@ -121,6 +198,8 @@ def main():
         raise SystemExit("The PLT run is not complete: the samples' probabilities come from it.")
     for key, by in runs.items():
         print(key, {s: ("ok" if r else "missing") for s, r in by.items()})
+    kl = {key: rows for key, rel in KL_RUNS.items() if (rows := kl_rows_of(rel))}
+    print("prompt KL:", sorted(kl), "missing:", sorted(set(KL_RUNS) - set(kl)))
     model = f"hf/{SUBJECT}"
     when = datetime.now(UTC).isoformat()
     samples = []
@@ -140,6 +219,14 @@ def main():
                 }
                 if setting == "mlp" and (url := urls.get((key, p["id"]))):
                     g[setting]["graphUrl"] = url
+                if setting == "mlp" and key in kl:
+                    k = kl[key][p["id"]]
+                    g[setting] |= {
+                        "klTarget": round(k["kl_final"], 4),
+                        "klMean": round(k["kl_mean"], 4),
+                        "top1Target": round(k["top1_final"], 4),
+                        "top1Mean": round(k["top1_mean"], 4),
+                    }
                 scores[f"{key}/{METRIC[setting]}"] = Score(value=g[setting]["replacement"])
                 if setting == "mlp":
                     scores[key] = Score(
@@ -197,6 +284,7 @@ def main():
                     "OpenAudit built one attribution graph for each prompt and replacement with the "
                     "vendored llamascopium attribution, and scored the full graph. Prompts: held-out "
                     "Pile snippets and task prompts; the target is the model's own top next token."
+                    + (f"\n\n{kl_note(kl, [p['id'] for p in prompts])}" if kl else "")
                 ),
             },
         ),

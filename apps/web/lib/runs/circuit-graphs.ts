@@ -3,13 +3,20 @@ import type { Transcript } from '@openaudit/spec';
 /** One replacement's attribution graph of a sample in one setting: its replacement and
  * completeness scores (BOS kept constant), the share of the graph's input that each layer's MLP
  * and attention error nodes carry, and the link to the pruned graph on Neuronpedia, where there is
- * one (MLP errors only). */
+ * one (MLP errors only). With MLP errors only, also the substitution KL and top-1 agreement on this
+ * prompt with every MLP replaced: at the target token and the mean over all positions after BOS. */
 export type GraphScores = {
   replacement: number;
   completeness: number;
   errorByLayer?: { mlp: number[]; attn: number[] };
   graphUrl?: string;
+  klTarget?: number;
+  klMean?: number;
+  top1Target?: number;
+  top1Mean?: number;
 };
+
+const OPTIONAL_NUMBERS = ['klTarget', 'klMean', 'top1Target', 'top1Mean'] as const;
 
 /** The attribution graphs of one sample (`replacement-model-fidelity-logs.py`). `settings`: the name
  * of each setting (MLP errors only, Lorsa replaces attention, attention as error). `variants`: by
@@ -31,6 +38,9 @@ function isGraph(v: unknown, n: number): v is GraphScores {
   if (!g || typeof g.replacement !== 'number' || typeof g.completeness !== 'number') return false;
   const e = g.errorByLayer;
   if (g.graphUrl !== undefined && !(typeof g.graphUrl === 'string' && g.graphUrl.startsWith('https://'))) return false;
+  if (OPTIONAL_NUMBERS.some((k) => g[k] !== undefined && !(typeof g[k] === 'number' && Number.isFinite(g[k])))) {
+    return false;
+  }
   return e === undefined || (isNumbers(e.mlp, n) && isNumbers(e.attn, n));
 }
 

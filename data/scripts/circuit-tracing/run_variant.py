@@ -2,12 +2,16 @@
 """Score one variant in one graph setting on every GPU of this machine (a pod or a workstation).
 
 Downloads only the weights that the variant needs from the Hugging Face repo, splits the prompts
-into one shard per GPU, runs eval/run_eval.py on each, and waits. The fetch and logs scripts read
-the shards (OUT/s0 ... OUT/sN) as one run.
+into one shard per GPU, runs eval/run_eval.py on each, and waits. With MLP errors only (the
+published setting), each shard then runs eval/kl_prompts.py on the same prompts: the substitution
+KL and top-1 agreement on each prompt with every MLP replaced (float32 replacement), in
+OUT/sN/kl_prompts.json; --no-kl skips it. The fetch and logs scripts read the shards (OUT/s0 ...
+OUT/sN) as one run.
 
   python run_variant.py --variant neurons-recon --setting mlp
   python run_variant.py --variant plt --setting lorsa --gpus 0,1 -- --update-interval 4
   python run_variant.py --variant plt --graphs
+  python run_variant.py --variant clt --dry-run
   python run_variant.py --list
 
 Settings: mlp (MLP errors only, the published eval), and the experimental lorsa (Lorsa replaces
@@ -23,6 +27,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -67,6 +72,33 @@ def spec_of(variant: str, setting: str, weights: Path) -> str:
     return spec
 
 
+def shard_commands(a: argparse.Namespace, spec: str, d: Path, extra: list[str]) -> list[list[str]]:
+    """The commands that one shard runs, in order: the graph scores, then (MLP errors only, unless
+    --no-kl) the prompt KL."""
+    cmd = [sys.executable, str(HERE / "eval" / "run_eval.py"), "--dtype", "bfloat16", "--batch-size", "8",
+           "--prompts", str(d / "prompts.json"), "--replacement", spec, "--out", str(d), *extra]
+    if a.graphs:
+        cmd += ["--save-graphs", "--graph-name", f"{a.variant}-{a.setting}"]
+        if a.source_sets and a.variant in SOURCE_SETS:
+            cmd += ["--graph-source-set", SOURCE_SETS[a.variant]]
+    cmds = [cmd]
+    if a.setting == "mlp" and not a.no_kl:
+        cmds.append([sys.executable, str(HERE / "eval" / "kl_prompts.py"), "--replacement", spec,
+                     "--prompts", str(d / "prompts.json"), "--out", str(d / "kl_prompts.json")])
+    return cmds
+
+
+def run_shard(cmds: list[list[str]], env: dict[str, str], log_path: Path, codes: dict[int, int], i: int) -> None:
+    """Runs a shard's commands in order into its log, and stops at the first that fails."""
+    codes[i] = 0
+    with open(log_path, "w") as log:
+        for cmd in cmds:
+            code = subprocess.run(cmd, cwd=HERE, env=env, stdout=log, stderr=log, check=False).returncode
+            if code:
+                codes[i] = code
+                return
+
+
 def main() -> None:
     argv = sys.argv[1:]
     extra = argv[argv.index("--") + 1 :] if "--" in argv else []
@@ -81,6 +113,8 @@ def main() -> None:
     ap.add_argument("--graphs", action="store_true", help="Save each pruned graph in Neuronpedia's format")
     ap.add_argument("--source-sets", action="store_true",
                     help="With --graphs: link PLT, skip PLT and CLT features to their Neuronpedia dashboards")
+    ap.add_argument("--no-kl", action="store_true", help="Skip the prompt KL (eval/kl_prompts.py)")
+    ap.add_argument("--dry-run", action="store_true", help="Print each shard's commands; download and run nothing")
     ap.add_argument("--list", action="store_true", help="List the variants and settings")
     a = ap.parse_args(argv)
     if a.list or not a.variant:
@@ -88,33 +122,40 @@ def main() -> None:
         return
 
     folders = VARIANTS[a.variant][0] + ([LORSA] if a.setting == "lorsa" else [])
-    download(folders, a.weights)
+    if not a.dry_run:
+        download(folders, a.weights)
     env = dict(os.environ, PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
     if a.variant.startswith("neurons"):
         env |= {"NEURON_POST_SCALE": "fixed", "NEURON_FIXED_SCALE": str(a.weights / FIXED / "post-scale.safetensors")}
 
     prompts = json.loads(a.prompts.read_text())["prompts"]
-    devices = a.gpus.split(",") if a.gpus else gpus()
+    devices = a.gpus.split(",") if a.gpus else (["0"] if a.dry_run else gpus())
     out = a.out or HERE / "runs" / "graphs" / a.setting / a.variant
     spec = spec_of(a.variant, a.setting, a.weights)
-    procs = []
+    threads = []
+    codes: dict[int, int] = {}
     for i, gpu in enumerate(devices):
         shard = prompts[i :: len(devices)]
         if not shard:
             continue
         d = out / f"s{i}"
+        cmds = shard_commands(a, spec, d, extra)
+        print(f"s{i}: GPU {gpu}, {len(shard)} prompts -> {d}")
+        if a.dry_run:
+            for cmd in cmds:
+                print("  " + " ".join(cmd))
+            continue
         d.mkdir(parents=True, exist_ok=True)
         (d / "prompts.json").write_text(json.dumps({"prompts": shard}))
-        cmd = [sys.executable, str(HERE / "eval" / "run_eval.py"), "--dtype", "bfloat16", "--batch-size", "8",
-               "--prompts", str(d / "prompts.json"), "--replacement", spec, "--out", str(d), *extra]
-        if a.graphs:
-            cmd += ["--save-graphs", "--graph-name", f"{a.variant}-{a.setting}"]
-            if a.source_sets and a.variant in SOURCE_SETS:
-                cmd += ["--graph-source-set", SOURCE_SETS[a.variant]]
-        log = open(d / "run.log", "w")
-        procs.append((i, subprocess.Popen(cmd, cwd=HERE, env=env | {"CUDA_VISIBLE_DEVICES": gpu}, stdout=log, stderr=log)))
-        print(f"s{i}: GPU {gpu}, {len(shard)} prompts -> {d}")
-    failed = [i for i, p in procs if p.wait() != 0]
+        shard_env = env | {"CUDA_VISIBLE_DEVICES": gpu}
+        t = threading.Thread(target=run_shard, args=(cmds, shard_env, d / "run.log", codes, i))
+        t.start()
+        threads.append(t)
+    if a.dry_run:
+        return
+    for t in threads:
+        t.join()
+    failed = sorted(i for i, c in codes.items() if c)
     if failed:
         sys.exit(f"shards {failed} failed: see their run.log")
     print(f"done: {out}")

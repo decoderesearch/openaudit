@@ -60,8 +60,9 @@ export function CircuitGraphsView({ graphs, names }: { graphs: CircuitGraphs; na
     [...new Set([...Object.keys(names), ...Object.keys(graphs.variants)])].filter((k) => graphs.variants[k]),
   );
   const charted = settings.filter((s) => keys.some((k) => graphs.variants[k]![s]?.errorByLayer));
-  // The pruned graphs on Neuronpedia: MLP errors only (the first setting).
+  // The pruned graphs on Neuronpedia and the prompt's KL: MLP errors only (the first setting).
   const linked = keys.some((k) => graphs.variants[k]![first]?.graphUrl);
+  const measured = keys.some((k) => graphs.variants[k]![first]?.klTarget != null);
   const [setting, setSetting] = useState(charted[0] ?? first);
   const attention = keys.some((k) => graphs.variants[k]![setting]?.errorByLayer?.attn.some((v) => v > 0));
   const max = Math.max(
@@ -83,6 +84,15 @@ export function CircuitGraphsView({ graphs, names }: { graphs: CircuitGraphs; na
       label: of('Completeness'),
       className: `${NUM} align-bottom leading-tight [&>span]:justify-end [&_button]:text-right`,
     },
+    ...(measured
+      ? [
+          {
+            key: 'kl',
+            label: of('KL at Target Token'),
+            className: `${NUM} align-bottom leading-tight [&>span]:justify-end [&_button]:text-right`,
+          },
+        ]
+      : []),
     ...(linked
       ? [
           {
@@ -127,6 +137,7 @@ export function CircuitGraphsView({ graphs, names }: { graphs: CircuitGraphs; na
         name: names[k] ?? k,
         ...Object.fromEntries(settings.map((s) => [`r:${s}`, g[s]?.replacement ?? null])),
         completeness: g[first]?.completeness ?? null,
+        kl: g[first]?.klTarget ?? null,
       },
       node: (
         <tr key={k}>
@@ -139,6 +150,7 @@ export function CircuitGraphsView({ graphs, names }: { graphs: CircuitGraphs; na
             </td>
           ))}
           <td className={`${NUM} text-slate-700`}>{num(g[first]?.completeness)}</td>
+          {measured && <td className={`${NUM} text-slate-700`}>{num(g[first]?.klTarget)}</td>}
           {linked && (
             <td className="px-1.5">
               {url ? (
@@ -176,6 +188,8 @@ export function CircuitGraphsView({ graphs, names }: { graphs: CircuitGraphs; na
           {settings.length > 1
             ? 'The chart shows the error share of each layer (MLP and attention) in the picked setting.'
             : "The graphs have MLP error nodes only: attention is the model's own. The chart shows the error share of each layer."}{' '}
+          {measured &&
+            'KL at Target Token is the KL divergence of the next-token distribution at the token the graph explains, between the real model and the model with every MLP replaced (lower is better). '}
           Open Graph shows the graph with MLP errors only on Neuronpedia, pruned to the nodes and edges that carry 80%
           of the influence.
         </>
@@ -203,8 +217,9 @@ export function CircuitGraphsView({ graphs, names }: { graphs: CircuitGraphs; na
         </p>
       )}
       <p className="text-[11px] text-slate-500">
-        Substitution KL is not shown per prompt: it is measured on 32 held-out Pile windows of 1,024 tokens, not on
-        these prompts, and is in the eval&apos;s results.
+        {measured
+          ? "The KL values are for this prompt only. The leaderboard's substitution KL comes from longer Pile text: 32 held-out windows of 1,024 tokens."
+          : "Substitution KL is not shown per prompt: it is measured on 32 held-out Pile windows of 1,024 tokens, not on these prompts, and is in the eval's results."}
       </p>
     </Section>
   );

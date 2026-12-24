@@ -34,6 +34,22 @@ describe('circuitGraphsOf', () => {
     expect(g?.variants.clt).toBeUndefined();
   });
 
+  it('reads the prompt KL, and leaves out a graph whose KL is not a number', () => {
+    const kl = { klTarget: 4.2, klMean: 3.1, top1Target: 0, top1Mean: 0.25 };
+    const g = circuitGraphsOf(
+      transcript({
+        layers: 2,
+        settings: { mlp: 'MLP errors only' },
+        variants: {
+          plt: { mlp: { replacement: 0.7, completeness: 0.9, ...kl } },
+          clt: { mlp: { replacement: 0.7, completeness: 0.9, klTarget: 'high' } },
+        },
+      }),
+    );
+    expect(g?.variants.plt?.mlp).toMatchObject(kl);
+    expect(g?.variants.clt).toBeUndefined();
+  });
+
   it('orders replacements by the first setting, highest first, with no score there last', () => {
     const s = (replacement: number) => ({ replacement, completeness: 0.9 });
     const graphs = {
