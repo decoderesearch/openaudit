@@ -20,6 +20,15 @@ export function* sources(data) {
   for (const [where, source] of all) if (source?.quote) yield { where, source };
 }
 
+/** Sets the pages of a cited source, in the key order of the schema: page, pdfPage, table, quote. */
+export function setPages(source, page, pdfPage) {
+  const { table, quote, ...rest } = source;
+  delete rest.page;
+  delete rest.pdfPage;
+  for (const k of Object.keys(source)) delete source[k];
+  Object.assign(source, { ...(page && { page }), pdfPage, ...(table && { table }), quote, ...rest });
+}
+
 /** The words for a count from 0 to 10, as cards write them ("twice", "did not solve any"). */
 const COUNT_WORDS = [
   'zero|no|none|not|never|cannot|without',

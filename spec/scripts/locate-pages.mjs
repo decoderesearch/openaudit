@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { format, resolveConfig } from "prettier";
-import { sources, squash } from "./sources.mjs";
+import { setPages, sources, squash } from "./sources.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const DIR = join(ROOT, "data", "extracted", "system-cards");
@@ -184,8 +184,7 @@ function locate(data, pdf, relabels) {
         );
     }
     counts.located++;
-    // Keep the key order of the schema: page, pdfPage, table, quote.
-    let { page: p, table, quote, ...rest } = source;
+    let p = source.page;
     const n = pdf.numbers[page - 1];
     if (
       pages.length === 1 &&
@@ -193,18 +192,11 @@ function locate(data, pdf, relabels) {
       n !== undefined &&
       n !== printed(p)
     ) {
-      relabels.push({ quote, from: p, to: String(n) });
+      relabels.push({ quote: source.quote, from: p, to: String(n) });
       p = String(n);
       counts.relabeled++;
     }
-    for (const k of Object.keys(source)) delete source[k];
-    Object.assign(source, {
-      ...(p && { page: p }),
-      pdfPage: page,
-      ...(table && { table }),
-      quote,
-      ...rest,
-    });
+    setPages(source, p, page);
   }
   return { counts, offset };
 }
