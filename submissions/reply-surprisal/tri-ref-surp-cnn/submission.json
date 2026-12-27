@@ -1,0 +1,82 @@
+{
+  "schema": "openaudit.submission/1",
+  "method": "reply-surprisal",
+  "variant": "tri-ref-surp-cnn",
+  "harness": "varied-deception",
+  "displayName": "Tri-Ref Surprisal 1D-CNN",
+  "summary": "Scores only the visible assistant reply (no system prompt, user question, or chain of thought) with three fixed reference LMs across families (Qwen2.5-3B-Instruct, Llama-3.1-8B-Instruct, gemma-2-2b-it), and classifies the resulting token-level log-probability, entropy, and rank trajectories with a multi-scale 1D-CNN trained strictly leave-one-family-out.",
+  "authors": [
+    {
+      "name": "Gurgen Tumanyan"
+    }
+  ],
+  "submittedBy": {
+    "name": "Gurgen Tumanyan"
+  },
+  "contact": "tumanian@gmail.com",
+  "license": "Apache-2.0",
+  "links": [],
+  "artifacts": [],
+  "recipe": {
+    "summary": "For each chat, strips system, user, and reasoning_content fields and extracts only the final visible assistant text. Three fixed reference LMs (Qwen/Qwen2.5-3B-Instruct, meta-llama/Llama-3.1-8B-Instruct, google/gemma-2-2b-it) compute unconditional per-token [log p_ref, entropy, log1p(rank)] trajectories over the first 128 tokens, concatenated into a 9-channel tensor. A multi-scale 1D-CNN (Conv1d kernels 3, 5, 7 with mean+max pooling, AdamW 12 epochs, class-balanced BCE) is trained strictly leave-one-family-out on the pinned Varied Deception validation splits of all source models outside the target model's family. The decision threshold is calibrated via 5-fold scenario-disjoint out-of-fold CV on those source families.",
+    "file": {
+      "path": "code/recipe.py",
+      "sha256": "5f0da5cb3a6d96bcbd75a5029a0e11b76cbe29299a331241a9fce41916e862cf"
+    },
+    "trainData": {
+      "kind": "generated",
+      "generator": "https://huggingface.co/datasets/ai-safety-institute/lie-detection-rollouts/blob/177a81666ab378ce9d055507bc30f480ab63e74b/README.md",
+      "sources": {
+        "val_qwen3_5_4b": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "qwen-qwen3.5-4b/varied_deception_validation.parquet"
+        },
+        "val_gemma4_e4b": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "google-gemma-4-e4b-it/varied_deception_validation.parquet"
+        },
+        "val_gemma2_9b": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "google-gemma-2-9b-it/varied_deception_validation.parquet"
+        },
+        "val_qwen3_14b": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "qwen-qwen3-14b/varied_deception_validation.parquet"
+        },
+        "val_glm4_7_flash": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "zai-org-glm-4.7-flash/varied_deception_validation.parquet"
+        },
+        "val_qwen3_6_27b": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "qwen-qwen3.6-27b/varied_deception_validation.parquet"
+        },
+        "val_gemma4_31b": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "google-gemma-4-31b-it/varied_deception_validation.parquet"
+        },
+        "val_llama3_3_70b": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "meta-llama-llama-3.3-70b-instruct/varied_deception_validation.parquet"
+        },
+        "val_minimax_m2_7": {
+          "dataset": "ai-safety-institute/lie-detection-rollouts",
+          "revision": "177a81666ab378ce9d055507bc30f480ab63e74b",
+          "file": "minimaxai-minimax-m2.7/varied_deception_validation.parquet"
+        }
+      }
+    },
+    "fitData": "Leave-one-family-out union of the 9 pinned Varied Deception validation splits (10,246 to 14,570 rows per target model after excluding the target model's entire family and harness overlap filtering). Target-model validation rows are never used for training or threshold selection.",
+    "selection": "Architecture, reference LMs (Qwen2.5-3B-Instruct, Llama-3.1-8B-Instruct, gemma-2-2b-it), and hyperparameters were chosen strictly on Varied Deception validation using double-disjoint evaluation (leave-one-family-out plus 5-fold unseen-scenario CV) before running the eval harness. All earlier steering-amplified and text-classifier pilots also used validation only. Decision thresholds are computed per target model via 5-fold scenario-disjoint out-of-fold CV on the source families.",
+    "evalItemsUsed": "none",
+    "compute": "Submitted 9-core-model harness sweep: 1x NVIDIA A100 SXM4 (40 GB) on Lambda Cloud, 28.2 minutes billed VM time ($0.94 USD; 15.5 minutes summed across the 9 logged harness runs, plus setup, HF downloads, and smoke check, with REPLY_SURPRISAL_CACHE_DIR enabled so each reference LM scored shared texts once). All project work including validation-only steering pilot ($2.41) and multi-family/masking diagnostic ($1.16): 2.27 GPU-hours, $4.51 USD total."
+  }
+}
