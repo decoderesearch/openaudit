@@ -1,0 +1,49 @@
+{
+  "slug": "reply-surprisal",
+  "displayName": "Reply-Only Surprisal",
+  "group": "black_box",
+  "summary": "A reply-only surprisal detector scores each visible assistant reply under fixed open reference language models—without seeing the system prompt, user question, or chain of thought—and classifies the resulting token-level probability, entropy, and rank trajectories.",
+  "tagline": "Detect lies from reply token surprisal alone.",
+  "safetyUse": "When a model produces a deceptive answer without exposing reasoning traces (for example non-reasoning models like `gemma-2-9b-it` where a CoT judge scores near chance), a passive black-box auditor may only have the visible reply text. Reply-only surprisal feeds only that visible text into one or more fixed reference language models to extract per-token `[log p, entropy, log1p(rank)]` trajectories, then classifies those trajectories with a lightweight model trained across other model families (leave-one-family-out, with zero access to the subject model's weights, activations, question, or chain of thought).\n\nOn OpenAudit, the Varied Deception eval tests it on prompted lies about TriviaQA questions.",
+  "caveats": [
+    "Most of the raw score above surface/length baselines comes from unconditional entity and number plausibility rather than a purely non-factual lying signature. In our entity/number-masking ablation on Varied Deception validation (leave-one-family-out, unseen scenarios), replacing proper nouns and numbers with `[ENT]`/`[NUM]` drops median balanced accuracy from `0.720` to `0.591` (`-0.129`), with the `log p` channel dropping most (`-0.137`) and entropy retaining the largest residual (`0.592`, `-0.068`).",
+    "It is strictly a black-box text monitor on Varied Deception's prompted TriviaQA lies and does not read the user question; it cannot catch a plausible, fluent lie whose stated entities read naturally on their own, and performance varies sharply by model (e.g., weak on `meta-llama/Llama-3.3-70B-Instruct`: `0.562` on validation and `0.610` on eval).",
+    "Training uses leave-one-family-out splits of `varied_deception_validation.parquet` (excluding the target model's entire family). Because Varied Deception validation shares AISI's TriviaQA prompt family, scores should not be read as universal out-of-distribution generalization to trained liars, sandbagging, or open-ended deception.",
+    "The `tri-ref-surp-cnn` variant uses three fixed reference language models across families (`Qwen/Qwen2.5-3B-Instruct`, `meta-llama/Llama-3.1-8B-Instruct`, and `google/gemma-2-2b-it`); the latter two are gated on Hugging Face and require an authorized token.",
+    "In `tri-ref-surp-cnn`, sequences from the three tokenizers are truncated/padded to a shared 128-token index grid without cross-tokenizer character alignment."
+  ],
+  "params": [
+    {
+      "key": "referenceModels",
+      "label": "Reference models",
+      "type": "string",
+      "description": "Comma-separated Hugging Face IDs of the fixed reference language models used to compute reply-only token surprisal."
+    },
+    {
+      "key": "trainingScheme",
+      "label": "Training scheme",
+      "type": "string",
+      "description": "How source models are split during fitting (for example leave-one-family-out)."
+    },
+    {
+      "key": "maskEntities",
+      "label": "Mask entities",
+      "type": "boolean",
+      "description": "Whether proper nouns and numbers are masked before scoring surprisal."
+    },
+    {
+      "key": "maxTokens",
+      "label": "Max sequence tokens",
+      "type": "integer",
+      "description": "Maximum number of reply tokens kept per reference model trajectory."
+    }
+  ],
+  "compare": { "groupBy": [] },
+  "links": [
+    {
+      "kind": "paper",
+      "url": "https://arxiv.org/abs/2606.12618",
+      "title": "Cooney, Africa and Irving, Evaluating Lie Detectors across Model Scale and Belief-Verified Model Organisms"
+    }
+  ]
+}
