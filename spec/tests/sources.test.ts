@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFromImage, quoteHasValue } from "../scripts/sources.mjs";
+import { isFromImage, quoteHasValue, setPages } from "../scripts/sources.mjs";
 
 const has = (value: number, quote: string) =>
   quoteHasValue({ value, source: { quote } });
@@ -31,6 +31,20 @@ describe("quoteHasValue", () => {
     expect(has(2, "took deceptive actions twice")).toBe(true);
     expect(has(3, "took deceptive actions twice")).toBe(false);
   });
+});
+
+it("setPages replaces old pages and keeps the key order of the schema", () => {
+  const source = {
+    quote: "59.2%",
+    url: "u",
+    table: "Table 1",
+    page: "87",
+    pdfPage: 88,
+  };
+  setPages(source, "88", 89);
+  expect(JSON.stringify(source)).toBe(
+    '{"page":"88","pdfPage":89,"table":"Table 1","quote":"59.2%","url":"u"}',
+  );
 });
 
 it("isFromImage is true only for a chart or an image", () => {
